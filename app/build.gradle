@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.aboomar.routeropener'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.aboomar.routeropener"
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            def ksFile = rootProject.file("keystore/router_opener.jks")
+            if (ksFile.exists()) {
+                storeFile ksFile
+                storePassword "RouterOpener2026!"
+                keyAlias "routeropener"
+                keyPassword "RouterOpener2026!"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            def ksFile = rootProject.file("keystore/router_opener.jks")
+            if (ksFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        resources {
+            excludes += ['META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/BCKEY.*', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/versions/**']
+        }
+    }
+}
+
+dependencies {
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.79'
+    implementation 'org.bouncycastle:bctls-jdk18on:1.79'
+    implementation 'com.google.zxing:core:3.5.3'
+}
