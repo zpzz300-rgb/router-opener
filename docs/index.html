@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مدير الراوتر الذكي | Router Opener Pro</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; }
+    body { margin: 0; background: linear-gradient(135deg, #0d47a1 0%, #1565c0 45%, #311b92 100%); color: #1a237e; min-height: 100vh; padding: 20px 14px; }
+    .container { max-width: 760px; margin: 0 auto; background: #fff; border-radius: 22px; padding: 26px 22px; box-shadow: 0 20px 50px rgba(0,0,0,0.3); }
+    .header { text-align: center; }
+    .badge { display: inline-block; background: #e3f2fd; color: #0d47a1; font-weight: bold; padding: 6px 14px; border-radius: 99px; font-size: 13px; margin-bottom: 10px; }
+    h1 { margin: 6px 0; font-size: 28px; color: #0d47a1; }
+    .sub { color: #455a64; font-size: 15px; line-height: 1.6; margin-bottom: 20px; }
+    .btns { display: grid; grid-template-columns: 1fr; gap: 12px; margin: 18px 0; }
+    @media(min-width: 600px) { .btns { grid-template-columns: 1fr 1fr; } }
+    .btn { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 15px 18px; border-radius: 14px; text-decoration: none; font-weight: bold; font-size: 16px; color: #fff; transition: transform 0.15s; text-align: center; }
+    .btn:active { transform: scale(0.98); }
+    .btn-std { background: linear-gradient(135deg, #2e7d32, #1b5e20); box-shadow: 0 8px 20px rgba(46,125,50,0.3); }
+    .btn-trd { background: linear-gradient(135deg, #6a1b9a, #4a148c); box-shadow: 0 8px 20px rgba(106,27,154,0.3); }
+    .btn-gh { background: #24292f; font-size: 14px; padding: 12px; grid-column: 1 / -1; }
+    .qr-box { text-align: center; background: #f5f7fa; border-radius: 16px; padding: 18px; margin: 18px 0; border: 1px dashed #90caf9; }
+    .qr-box img { width: 190px; height: 190px; border-radius: 10px; background: #fff; padding: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    .features { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 16px; }
+    @media(min-width: 600px) { .features { grid-template-columns: 1fr 1fr; } }
+    .feat { background: #f8fafc; border-radius: 12px; padding: 12px 14px; border: 1px solid #e2e8f0; }
+    .feat b { color: #1565c0; display: block; margin-bottom: 4px; }
+    .feat span { font-size: 13px; color: #475569; }
+    .footer { text-align: center; margin-top: 20px; font-size: 12px; color: #64748b; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="badge" id="verBadge">الإصدار الحالي: v2.0.0 • تحديث #2 (Flutter)</div>
+      <h1>📡 مدير الراوتر الذكي</h1>
+      <p class="sub">
+        تطبيق أندرويد متكامل لفتح إعدادات جميع الراوترات القديمة والحديثة (ZTE / WE / TE Data / TP-Link / Huawei)
+        بدون أخطاء المتصفح، مع كشف المتصلين، حظر الأجهزة، قياس وتحديد السرعة، خزنة كلمات السر، وباركود الواي فاي.
+      </p>
+    </div>
+
+    <div class="btns">
+      <a class="btn btn-std" id="btnStd" href="https://github.com/zpzz300-rgb/router-opener/releases/latest">
+        📲 تحميل النسخة القياسية (APK)
+      </a>
+      <a class="btn btn-trd" id="btnTrd" href="https://github.com/zpzz300-rgb/router-opener/releases/latest">
+        🏪 تحميل نسخة التجار والفنيين (APK)
+      </a>
+      <a class="btn btn-gh" href="https://github.com/zpzz300-rgb/router-opener">
+        🐙 فتح صفحة المشروع والكود والتحديثات على GitHub
+      </a>
+    </div>
+
+    <div class="qr-box">
+      <div style="font-weight:bold; margin-bottom:10px; color:#0d47a1;">📱 امسح الباركود بكاميرا الموبايل للتحميل المباشر:</div>
+      <img id="qrImg" alt="QR Code" src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=https%3A%2F%2Fzpzz300-rgb.github.io%2Frouter-opener%2F" />
+      <div style="font-size:12px; color:#546e7a; margin-top:8px;">https://zpzz300-rgb.github.io/router-opener/</div>
+    </div>
+
+    <div class="features">
+      <div class="feat"><b>🔓 فتح الراوترات القديمة والحديثة</b><span>محرك BouncyCastle TLS 1.0/1.1/1.2 مدمج يتخطى أخطاء الشهادات القديمة نهائياً.</span></div>
+      <div class="feat"><b>🔄 تحديث أوتوماتيك بدائرة حمراء</b><span>يفحص GitHub ويحمل التحديث في الخلفية في ثوانٍ مع زر تثبيت فوري.</span></div>
+      <div class="feat"><b>🛡️ فحص المتصلين والحظر</b><span>مسح الشبكة ومعرفة الأجهزة المتصلة وتسميتها ونسخ MAC لحظراً فورياً.</span></div>
+      <div class="feat"><b>⚡ قياس وتحديد السرعة</b><span>اختبار سرعة التحميل والبينج وحاسبة تقسيم السرعة QoS للراوتر.</span></div>
+      <div class="feat"><b>🔑 خزنة كلمات السر والباركود</b><span>حفظ أسماء الراوترات وباسوردات الواي فاي مع ملء تلقائي ومسح/توليد QR.</span></div>
+      <div class="feat"><b>🏪 نسخة التجار (50 ميزة)</b><span>رسائل تسليم واتساب للعملاء ومولد كلمات سر ونسخ احتياطي وخطة 50 تطوير.</span></div>
+    </div>
+
+    <div class="footer">تطوير أبو عمر • مستضاف على GitHub Pages</div>
+  </div>
+
+  <script>
+    fetch('https://api.github.com/repos/zpzz300-rgb/router-opener/releases/latest')
+      .then(r => r.json())
+      .then(data => {
+        if (data && data.tag_name) {
+          document.getElementById('verBadge').textContent = 'أحدث إصدار متاح: ' + data.tag_name + ' • جاهز للتحميل';
+        }
+        if (data && Array.isArray(data.assets)) {
+          const std = data.assets.find(a => a.name.endsWith('.apk') && !a.name.toLowerCase().includes('traders'));
+          const trd = data.assets.find(a => a.name.endsWith('.apk') && a.name.toLowerCase().includes('traders'));
+          if (std) document.getElementById('btnStd').href = std.browser_download_url;
+          if (trd) document.getElementById('btnTrd').href = trd.browser_download_url;
+        }
+      }).catch(() => {});
+  </script>
+</body>
+</html>
