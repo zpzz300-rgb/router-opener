@@ -66,8 +66,9 @@ class _TradersUpgradesTabState extends State<TradersUpgradesTab> {
 
   @override
   Widget build(BuildContext context) {
-    final implementedCount = kFiftyUpgrades.where((u) => u.implemented).length;
-    final filtered = kFiftyUpgrades.where((u) {
+    final all = kAllHundredUpgrades;
+    final implementedCount = all.where((u) => u.implemented).length;
+    final filtered = all.where((u) {
       if (_filterMode == 'done') return u.implemented;
       if (_filterMode == 'roadmap') return !u.implemented;
       return true;
@@ -77,8 +78,14 @@ class _TradersUpgradesTabState extends State<TradersUpgradesTab> {
       padding: const EdgeInsets.all(12),
       children: [
         Card(
-          color: widget.tradersModeEnabled ? const Color(0xFF4A148C) : const Color(0xFF263238),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          elevation: 0,
+          color: widget.tradersModeEnabled ? const Color(0xFFFFFBEB) : const Color(0xFFF0F9FF),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+              color: widget.tradersModeEnabled ? const Color(0xFFFDE68A) : const Color(0xFFBAE6FD),
+            ),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -86,26 +93,30 @@ class _TradersUpgradesTabState extends State<TradersUpgradesTab> {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.storefront, color: Colors.amber, size: 28),
+                    Icon(
+                      Icons.storefront,
+                      color: widget.tradersModeEnabled ? const Color(0xFFD97706) : const Color(0xFF0284C7),
+                      size: 28,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         widget.isTradersEdition ? 'نسخة التجار والفنيين (مفعلة دائماً)' : 'لوحة التجار والفنيين والمشاركة',
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                        style: const TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 15),
                       ),
                     ),
                     if (!widget.isTradersEdition)
                       Switch(
                         value: widget.tradersModeEnabled,
-                        activeThumbColor: Colors.amber,
+                        activeThumbColor: const Color(0xFFD97706),
                         onChanged: widget.onToggleTradersMode,
                       ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 const Text(
                   'أدوات جاهزة لأصحاب محلات الصيانة وشبكات الإنترنت وموزعي الباقات:',
-                  style: TextStyle(color: Colors.white70, fontSize: 12),
+                  style: TextStyle(color: Color(0xFF475569), fontSize: 12),
                 ),
                 const SizedBox(height: 10),
                 Wrap(
@@ -115,18 +126,19 @@ class _TradersUpgradesTabState extends State<TradersUpgradesTab> {
                     ElevatedButton.icon(
                       onPressed: widget.onShowAppShareQr,
                       icon: const Icon(Icons.qr_code, size: 16),
-                      label: const Text('باركود ولينك إرسال التطبيق للناس'),
-                      style: ElevatedButton.styleFrom(backgroundColor: Colors.amber, foregroundColor: Colors.black),
+                      label: const Text('باركود ولينك إرسال التطبيق'),
+                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0284C7), foregroundColor: Colors.white),
                     ),
                     ElevatedButton.icon(
                       onPressed: _shareClientMessage,
                       icon: const Icon(Icons.share, size: 16),
-                      label: const Text('رسالة تسليم للعميل (واتساب)'),
+                      label: const Text('رسالة تسليم للعميل'),
+                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981), foregroundColor: Colors.white),
                     ),
                     OutlinedButton.icon(
                       onPressed: _exportBackupJson,
-                      icon: const Icon(Icons.backup, size: 16, color: Colors.white),
-                      label: const Text('نسخ احتياطي للراوترات', style: TextStyle(color: Colors.white)),
+                      icon: const Icon(Icons.backup, size: 16),
+                      label: const Text('نسخ احتياطي للراوترات'),
                     ),
                   ],
                 ),
@@ -136,7 +148,12 @@ class _TradersUpgradesTabState extends State<TradersUpgradesTab> {
         ),
         const SizedBox(height: 10),
         Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          elevation: 0,
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: Color(0xFFE2E8F0)),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Row(
@@ -148,7 +165,7 @@ class _TradersUpgradesTabState extends State<TradersUpgradesTab> {
                       const Text('مولّد كلمات سر قوية', style: TextStyle(fontWeight: FontWeight.bold)),
                       Text(
                         _generatedPass.isEmpty ? 'اضغط لتوليد كلمة سر آمنة للواي فاي' : _generatedPass,
-                        style: const TextStyle(fontFamily: 'monospace', fontSize: 15, color: Color(0xFF1565C0)),
+                        style: const TextStyle(fontFamily: 'monospace', fontSize: 15, color: Color(0xFF0284C7)),
                       ),
                     ],
                   ),
@@ -168,50 +185,60 @@ class _TradersUpgradesTabState extends State<TradersUpgradesTab> {
         ),
         const SizedBox(height: 12),
         Text(
-          'خطة الـ 50 تطوير وميزة (تم تنفيذ $implementedCount من أصل ${kFiftyUpgrades.length})',
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+          'خطة الـ 100 تطوير وميزة (مُفعّل $implementedCount من أصل ${all.length})',
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF0F172A)),
         ),
         const SizedBox(height: 8),
-        Row(
-          children: [
-            ChoiceChip(
-              label: Text('الكل (${kFiftyUpgrades.length})'),
-              selected: _filterMode == 'all',
-              onSelected: (_) => setState(() => _filterMode = 'all'),
-            ),
-            const SizedBox(width: 6),
-            ChoiceChip(
-              label: Text('مُفعّل الآن ✅ ($implementedCount)'),
-              selected: _filterMode == 'done',
-              onSelected: (_) => setState(() => _filterMode = 'done'),
-            ),
-            const SizedBox(width: 6),
-            ChoiceChip(
-              label: Text('قادم 🚀 (${kFiftyUpgrades.length - implementedCount})'),
-              selected: _filterMode == 'roadmap',
-              onSelected: (_) => setState(() => _filterMode = 'roadmap'),
-            ),
-          ],
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              ChoiceChip(
+                label: Text('الكل (${all.length})'),
+                selected: _filterMode == 'all',
+                onSelected: (_) => setState(() => _filterMode = 'all'),
+              ),
+              const SizedBox(width: 6),
+              ChoiceChip(
+                label: Text('مُفعّل الآن ✅ ($implementedCount)'),
+                selected: _filterMode == 'done',
+                onSelected: (_) => setState(() => _filterMode = 'done'),
+              ),
+              const SizedBox(width: 6),
+              ChoiceChip(
+                label: Text('50 اقتراح جديد 🚀 (${all.length - implementedCount})'),
+                selected: _filterMode == 'roadmap',
+                onSelected: (_) => setState(() => _filterMode = 'roadmap'),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 8),
         ...filtered.map(
           (item) => Card(
+            elevation: 0,
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(color: Color(0xFFE2E8F0)),
+            ),
             child: ListTile(
               leading: CircleAvatar(
-                backgroundColor: item.implemented ? Colors.green.shade100 : Colors.blueGrey.shade100,
+                backgroundColor: item.implemented ? const Color(0xFFD1FAE5) : const Color(0xFFE0F2FE),
                 child: Text(
                   '${item.number}',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: item.implemented ? Colors.green.shade900 : Colors.blueGrey.shade800,
+                    fontSize: 12,
+                    color: item.implemented ? const Color(0xFF065F46) : const Color(0xFF0369A1),
                   ),
                 ),
               ),
-              title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-              subtitle: Text('${item.category} • ${item.description}', style: const TextStyle(fontSize: 12)),
+              title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+              subtitle: Text('${item.category} • ${item.description}', style: const TextStyle(fontSize: 11, color: Color(0xFF475569))),
               trailing: Icon(
-                item.implemented ? Icons.check_circle : Icons.upcoming_outlined,
-                color: item.implemented ? Colors.green : Colors.blueGrey,
+                item.implemented ? Icons.check_circle : Icons.lightbulb_outline,
+                color: item.implemented ? const Color(0xFF10B981) : const Color(0xFF0284C7),
               ),
             ),
           ),

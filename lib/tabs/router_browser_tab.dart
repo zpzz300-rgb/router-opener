@@ -236,7 +236,7 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
     return Column(
       children: [
         Container(
-          color: const Color(0xFFE8EEF7),
+          color: const Color(0xFFF1F5F9),
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
           child: Column(
             children: [
@@ -274,7 +274,7 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
                   ElevatedButton(
                     onPressed: _openRouter,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2E7D32),
+                      backgroundColor: const Color(0xFF10B981),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     ),

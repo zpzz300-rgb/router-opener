@@ -2,10 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:router_opener/models/router_models.dart';
 
 void main() {
-  test('50 upgrades list is complete and numbered 1..50', () {
-    expect(kFiftyUpgrades.length, 50);
-    expect(kFiftyUpgrades.first.number, 1);
-    expect(kFiftyUpgrades.last.number, 50);
+  test('100 upgrades list is complete and numbered 1..100', () {
+    expect(kAllHundredUpgrades.length, 100);
+    expect(kAllHundredUpgrades.first.number, 1);
+    expect(kAllHundredUpgrades.last.number, 100);
   });
 
   test('SavedRouter generates valid Wi-Fi QR payload', () {

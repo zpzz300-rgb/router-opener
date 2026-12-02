@@ -12,6 +12,7 @@ import android.os.Looper
 import com.aboomar.routeropener.LegacyRouterProxy
 import com.aboomar.routeropener.NetworkScanner
 import com.aboomar.routeropener.UpdateDownloader
+import com.aboomar.routeropener.UsbRouterInspector
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -50,8 +51,8 @@ class MainActivity : FlutterActivity() {
                         if (proxy == null) {
                             proxy = LegacyRouterProxy()
                         }
-                        val wifiSf = findWifiSocketFactory()
-                        proxy?.setNetworkSocketFactory(wifiSf)
+                        val routerSf = findRouterSocketFactory()
+                        proxy?.setNetworkSocketFactory(routerSf)
                         proxy?.setTargetHost(host)
                         val port = proxy?.start() ?: 0
                         result.success(mapOf("port" to port, "url" to "http://127.0.0.1:$port/"))
@@ -61,16 +62,43 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "getWifiInfo" -> {
-                    result.success(readWifiInfo())
+                    result.success(readRouterNetworkInfo())
                 }
 
                 "scanDevices" -> {
                     val gateway = call.argument<String>("gateway") ?: "192.168.1.1"
                     val selfIp = call.argument<String>("selfIp") ?: ""
                     Thread {
-                        val wifiSf = findWifiSocketFactory()
-                        val list = NetworkScanner.scanSubnet(gateway, selfIp, wifiSf)
+                        val routerSf = findRouterSocketFactory()
+                        val list = NetworkScanner.scanSubnet(gateway, selfIp, routerSf)
                         mainHandler.post { result.success(list) }
+                    }.start()
+                }
+
+                "listUsbOtg" -> {
+                    result.success(UsbRouterInspector.listUsbDevices(this))
+                }
+
+                "requestUsbPermission" -> {
+                    val devName = call.argument<String>("deviceName") ?: ""
+                    result.success(UsbRouterInspector.requestUsbPermission(this, devName))
+                }
+
+                "sendUsbAtCommand" -> {
+                    val devName = call.argument<String>("deviceName") ?: ""
+                    val cmd = call.argument<String>("command") ?: "ATI"
+                    Thread {
+                        val resp = UsbRouterInspector.sendAtCommand(this, devName, cmd)
+                        mainHandler.post { result.success(resp) }
+                    }.start()
+                }
+
+                "inspectRouterDeep" -> {
+                    val host = call.argument<String>("host") ?: "192.168.1.1"
+                    Thread {
+                        val routerSf = findRouterSocketFactory()
+                        val info = UsbRouterInspector.inspectRouterDeep(host, routerSf)
+                        mainHandler.post { result.success(info) }
                     }.start()
                 }
 
@@ -125,7 +153,7 @@ class MainActivity : FlutterActivity() {
                         result.success(
                             mapOf(
                                 "packageName" to packageName,
-                                "versionName" to (pInfo.versionName ?: "2.0.0"),
+                                "versionName" to (pInfo.versionName ?: "3.0.0"),
                                 "versionCode" to vCode
                             )
                         )
@@ -133,8 +161,8 @@ class MainActivity : FlutterActivity() {
                         result.success(
                             mapOf(
                                 "packageName" to packageName,
-                                "versionName" to "2.0.0",
-                                "versionCode" to 2
+                                "versionName" to "3.0.0",
+                                "versionCode" to 3
                             )
                         )
                     }
@@ -162,70 +190,88 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun findWifiSocketFactory(): SocketFactory? {
+    private fun findRouterSocketFactory(): SocketFactory? {
         return try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return null
+            // Prefer USB OTG Ethernet first if attached, then Wi-Fi
+            var wifiSf: SocketFactory? = null
             for (net in cm.allNetworks) {
-                val caps = cm.getNetworkCapabilities(net)
-                if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                val caps = cm.getNetworkCapabilities(net) ?: continue
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
                     return net.socketFactory
                 }
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && wifiSf == null) {
+                    wifiSf = net.socketFactory
+                }
             }
-            null
+            wifiSf
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun readWifiInfo(): Map<String, Any> {
+    private fun readRouterNetworkInfo(): Map<String, Any> {
         var gateway = "192.168.1.1"
         var selfIp = ""
         var ssid = "Wi-Fi"
         var rssi = 0
         var linkSpeed = 0
         var freq = 0
+        var connType = "Wi-Fi"
 
         try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             if (cm != null) {
+                var chosenNet: android.net.Network? = null
                 for (net in cm.allNetworks) {
-                    val caps = cm.getNetworkCapabilities(net)
-                    if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-                        val lp = cm.getLinkProperties(net)
-                        if (lp != null) {
-                            for (route in lp.routes) {
-                                val gw = route.gateway
-                                if (route.isDefaultRoute && gw is Inet4Address && !gw.isAnyLocalAddress) {
-                                    gateway = gw.hostAddress ?: gateway
-                                }
-                            }
-                            for (la in lp.linkAddresses) {
-                                val addr = la.address
-                                if (addr is Inet4Address && !addr.isLoopbackAddress) {
-                                    selfIp = addr.hostAddress ?: ""
-                                }
+                    val caps = cm.getNetworkCapabilities(net) ?: continue
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+                        chosenNet = net
+                        connType = "كابل OTG / Ethernet"
+                        ssid = "اتصال سلكي OTG"
+                        break
+                    }
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && chosenNet == null) {
+                        chosenNet = net
+                        connType = "Wi-Fi"
+                    }
+                }
+                if (chosenNet != null) {
+                    val lp = cm.getLinkProperties(chosenNet)
+                    if (lp != null) {
+                        for (route in lp.routes) {
+                            val gw = route.gateway
+                            if (route.isDefaultRoute && gw is Inet4Address && !gw.isAnyLocalAddress) {
+                                gateway = gw.hostAddress ?: gateway
                             }
                         }
-                        break
+                        for (la in lp.linkAddresses) {
+                            val addr = la.address
+                            if (addr is Inet4Address && !addr.isLoopbackAddress) {
+                                selfIp = addr.hostAddress ?: ""
+                            }
+                        }
                     }
                 }
             }
         } catch (_: Exception) {
         }
 
-        try {
-            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-            val info = wm?.connectionInfo
-            if (info != null) {
-                val rawSsid = info.ssid ?: ""
-                if (rawSsid.isNotEmpty() && rawSsid != "<unknown ssid>") {
-                    ssid = rawSsid.trim('"')
+        if (connType == "Wi-Fi") {
+            try {
+                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                val info = wm?.connectionInfo
+                if (info != null) {
+                    val rawSsid = info.ssid ?: ""
+                    if (rawSsid.isNotEmpty() && rawSsid != "<unknown ssid>") {
+                        ssid = rawSsid.trim('"')
+                    }
+                    rssi = info.rssi
+                    linkSpeed = info.linkSpeed
+                    freq = info.frequency
                 }
-                rssi = info.rssi
-                linkSpeed = info.linkSpeed
-                freq = info.frequency
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
         }
 
         return mapOf(
@@ -234,7 +280,8 @@ class MainActivity : FlutterActivity() {
             "ssid" to ssid,
             "rssi" to rssi,
             "linkSpeed" to linkSpeed,
-            "frequency" to freq
+            "frequency" to freq,
+            "connType" to connType
         )
     }
 

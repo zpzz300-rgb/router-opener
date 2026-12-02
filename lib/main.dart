@@ -6,6 +6,7 @@ import 'models/router_models.dart';
 import 'services/native_bridge.dart';
 import 'services/storage_service.dart';
 import 'tabs/network_devices_tab.dart';
+import 'tabs/otg_saudi_tab.dart';
 import 'tabs/router_browser_tab.dart';
 import 'tabs/speed_qos_tab.dart';
 import 'tabs/traders_upgrades_tab.dart';
@@ -23,10 +24,16 @@ class RouterOpenerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'مدير الراوتر',
+      title: 'مدير الراوتر الذكي',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF1565C0),
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: const Color(0xFFF8FAFC),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF0284C7),
+          brightness: Brightness.light,
+          surface: const Color(0xFFF8FAFC),
+        ),
         useMaterial3: true,
       ),
       home: const Directionality(
@@ -48,8 +55,8 @@ class _MainShellState extends State<MainShell> {
   int _tabIndex = 0;
   final RouterBrowserController _browserCtrl = RouterBrowserController();
 
-  String _versionName = '2.0.0';
-  int _versionCode = 2;
+  String _versionName = '3.0.0';
+  int _versionCode = 3;
   bool _isTradersEdition = false;
   bool _tradersModeEnabled = false;
   String _initialIp = '192.168.1.1';
@@ -57,7 +64,6 @@ class _MainShellState extends State<MainShell> {
 
   List<SavedRouter> _savedRouters = [];
 
-  // Update state
   RemoteUpdateInfo? _remoteUpdate;
   bool _updateAvailable = false;
   bool _checkingUpdate = false;
@@ -90,8 +96,8 @@ class _MainShellState extends State<MainShell> {
 
     if (mounted) {
       setState(() {
-        _versionName = pkg['versionName']?.toString() ?? '2.0.0';
-        _versionCode = (pkg['versionCode'] as num?)?.toInt() ?? 2;
+        _versionName = pkg['versionName']?.toString() ?? '3.0.0';
+        _versionCode = (pkg['versionCode'] as num?)?.toInt() ?? 3;
         _isTradersEdition = isTraders;
         _tradersModeEnabled = isTraders || tradersMode;
         _savedRouters = routers;
@@ -194,9 +200,9 @@ class _MainShellState extends State<MainShell> {
             ? '${AppVersionUrls.repoUrl}/releases/download/v$_versionName/RouterOpener-Traders-v$_versionName.apk'
             : '${AppVersionUrls.repoUrl}/releases/download/v$_versionName/RouterOpener-v$_versionName.apk');
 
-    final msg = '📡 تطبيق مدير الراوتر (v$_versionName - تحديث #$_versionCode)\n'
-        'يفتح جميع الراوترات القديمة والحديثة مباشرة ويفحص الأجهزة ويحدد السرعة!\n\n'
-        '🌐 رابط التحميل من المتصفح:\n${AppVersionUrls.browserDownloadPageUrl}\n\n'
+    final msg = '📡 تطبيق مدير الراوتر الذكي (v$_versionName - تحديث #$_versionCode)\n'
+        'واجهة فاتحة حديثة + فتح جميع الراوترات + كابل OTG + رواتر السعودية + قياس سرعة بالمنبه والتحليل الذكي!\n\n'
+        '🌐 رابط المتصفح للتحميل:\n${AppVersionUrls.browserDownloadPageUrl}\n\n'
         '🐙 رابط GitHub:\n${AppVersionUrls.releasesUrl}';
 
     showDialog<void>(
@@ -204,6 +210,7 @@ class _MainShellState extends State<MainShell> {
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
+          backgroundColor: Colors.white,
           title: const Text('رابط التحديث وباركود المشاركة'),
           content: SingleChildScrollView(
             child: Column(
@@ -211,7 +218,7 @@ class _MainShellState extends State<MainShell> {
               children: [
                 Text(
                   'الإصدار الحالي: v$_versionName • تحديث #$_versionCode',
-                  style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1565C0)),
+                  style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0284C7)),
                 ),
                 const SizedBox(height: 10),
                 const QrCodeBox(data: AppVersionUrls.browserDownloadPageUrl, size: 190),
@@ -225,20 +232,9 @@ class _MainShellState extends State<MainShell> {
             ),
           ),
           actions: [
-            TextButton(
-              onPressed: () => NativeBridge.shareText(msg),
-              child: const Text('إرسال في رسالة'),
-            ),
-            TextButton(
-              onPressed: () {
-                NativeBridge.openUrl(AppVersionUrls.browserDownloadPageUrl);
-              },
-              child: const Text('فتح المتصفح'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('إغلاق'),
-            ),
+            TextButton(onPressed: () => NativeBridge.shareText(msg), child: const Text('إرسال في رسالة')),
+            TextButton(onPressed: () => NativeBridge.openUrl(AppVersionUrls.browserDownloadPageUrl), child: const Text('فتح المتصفح')),
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إغلاق')),
           ],
         ),
       ),
@@ -250,8 +246,9 @@ class _MainShellState extends State<MainShell> {
       width: double.infinity,
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: Colors.grey.shade100,
+        color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Row(
         children: [
@@ -260,7 +257,7 @@ class _MainShellState extends State<MainShell> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                Text(url, style: const TextStyle(fontSize: 11, color: Colors.blue), maxLines: 2, overflow: TextOverflow.ellipsis),
+                Text(url, style: const TextStyle(fontSize: 11, color: Color(0xFF0284C7)), maxLines: 2, overflow: TextOverflow.ellipsis),
               ],
             ),
           ),
@@ -279,35 +276,53 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     if (!_bootstrapped) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-
-    final headerColor = _tradersModeEnabled ? const Color(0xFF4A148C) : const Color(0xFF1565C0);
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: headerColor,
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF0F172A),
+        elevation: 0,
+        scrolledUnderElevation: 1,
+        surfaceTintColor: Colors.white,
+        shape: const Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
         titleSpacing: 10,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
           children: [
-            Text(
-              _tradersModeEnabled ? 'مدير الراوتر • نسخة التجار' : 'مدير الراوتر الذكي',
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: _tradersModeEnabled ? const Color(0xFFFEF3C7) : const Color(0xFFE0F2FE),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                _tradersModeEnabled ? Icons.storefront : Icons.router,
+                color: _tradersModeEnabled ? const Color(0xFFD97706) : const Color(0xFF0284C7),
+                size: 20,
+              ),
             ),
-            Text(
-              'v$_versionName  •  تحديث #$_versionCode',
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _tradersModeEnabled ? 'مدير الراوتر • التجار' : 'مدير الراوتر الذكي',
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                  ),
+                  Text(
+                    'v$_versionName • تحديث #$_versionCode',
+                    style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
         actions: [
-          // Red circle badge + "حدّث" button
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            padding: const EdgeInsets.symmetric(vertical: 10),
             child: InkWell(
               onTap: _handleUpdateAction,
               borderRadius: BorderRadius.circular(20),
@@ -315,39 +330,48 @@ class _MainShellState extends State<MainShell> {
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: _readyApkPath.isNotEmpty
-                      ? Colors.green.shade600
+                      ? const Color(0xFF10B981)
                       : _updateAvailable
-                          ? Colors.red.shade700
-                          : Colors.white.withValues(alpha: 0.18),
+                          ? const Color(0xFFFEF2F2)
+                          : const Color(0xFFF1F5F9),
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.white30),
+                  border: Border.all(
+                    color: _updateAvailable ? const Color(0xFFEF4444) : const Color(0xFFCBD5E1),
+                  ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (_updateAvailable) ...[
                       Container(
-                        width: 11,
-                        height: 11,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFF1744),
+                        width: 10,
+                        height: 10,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFEF4444),
                           shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 1.5),
                         ),
                       ),
                       const SizedBox(width: 5),
                     ],
                     Text(
                       _readyApkPath.isNotEmpty
-                          ? 'تثبيت التحديث'
+                          ? 'تثبيت'
                           : _downloading
-                              ? 'تحديث $_downloadPct%'
+                              ? '$_downloadPct%'
                               : _updateAvailable
-                                  ? 'حدّث الآن'
+                                  ? 'حدث'
                                   : _checkingUpdate
                                       ? 'فحص...'
                                       : 'محدّث ✓',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: _readyApkPath.isNotEmpty
+                            ? Colors.white
+                            : _updateAvailable
+                                ? const Color(0xFFB91C1C)
+                                : const Color(0xFF0F172A),
+                      ),
                     ),
                   ],
                 ),
@@ -355,7 +379,7 @@ class _MainShellState extends State<MainShell> {
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.qr_code_2),
+            icon: const Icon(Icons.qr_code_2, color: Color(0xFF0284C7)),
             tooltip: 'رابط التحديث والباركود',
             onPressed: _showShareAndQrDialog,
           ),
@@ -366,8 +390,8 @@ class _MainShellState extends State<MainShell> {
           if (_downloading)
             LinearProgressIndicator(
               value: _downloadPct > 0 ? _downloadPct / 100.0 : null,
-              backgroundColor: Colors.orange.shade100,
-              color: Colors.red,
+              backgroundColor: const Color(0xFFFEE2E2),
+              color: const Color(0xFFEF4444),
               minHeight: 4,
             ),
           Expanded(
@@ -384,6 +408,12 @@ class _MainShellState extends State<MainShell> {
                 ),
                 SpeedQosTab(
                   onOpenRouterForQos: () => setState(() => _tabIndex = 0),
+                ),
+                OtgSaudiTab(
+                  onOpenIpInBrowser: (ip) {
+                    setState(() => _tabIndex = 0);
+                    _browserCtrl.openIpCallback?.call(ip);
+                  },
                 ),
                 VaultQrTab(
                   routers: _savedRouters,
@@ -420,14 +450,17 @@ class _MainShellState extends State<MainShell> {
         ],
       ),
       bottomNavigationBar: NavigationBar(
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xFFE0F2FE),
         selectedIndex: _tabIndex,
         onDestinationSelected: (i) => setState(() => _tabIndex = i),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.router), label: 'الراوتر'),
-          NavigationDestination(icon: Icon(Icons.devices), label: 'المتصلين'),
-          NavigationDestination(icon: Icon(Icons.speed), label: 'السرعة'),
-          NavigationDestination(icon: Icon(Icons.qr_code_scanner), label: 'الخزنة وQR'),
-          NavigationDestination(icon: Icon(Icons.storefront), label: 'التجار و50'),
+          NavigationDestination(icon: Icon(Icons.router_outlined), selectedIcon: Icon(Icons.router, color: Color(0xFF0284C7)), label: 'الراوتر'),
+          NavigationDestination(icon: Icon(Icons.devices_outlined), selectedIcon: Icon(Icons.devices, color: Color(0xFF0284C7)), label: 'المتصلين'),
+          NavigationDestination(icon: Icon(Icons.speed_outlined), selectedIcon: Icon(Icons.speed, color: Color(0xFF0284C7)), label: 'السرعة'),
+          NavigationDestination(icon: Icon(Icons.usb_outlined), selectedIcon: Icon(Icons.usb, color: Color(0xFF0284C7)), label: 'OTG'),
+          NavigationDestination(icon: Icon(Icons.qr_code_scanner), selectedIcon: Icon(Icons.qr_code_scanner, color: Color(0xFF0284C7)), label: 'الخزنة'),
+          NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront, color: Color(0xFFD97706)), label: 'التجار و100'),
         ],
       ),
     );

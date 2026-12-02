@@ -30,7 +30,7 @@ class RemoteUpdateInfo {
 
 class UpdateProgressEvent {
   final int percent;
-  final String status; // downloading | ready | error
+  final String status;
   final String filePath;
   final String error;
 
@@ -49,6 +49,7 @@ class WifiStatusInfo {
   final int rssi;
   final int linkSpeedMbps;
   final int frequencyMhz;
+  final String connType;
 
   WifiStatusInfo({
     required this.gateway,
@@ -57,6 +58,31 @@ class WifiStatusInfo {
     required this.rssi,
     required this.linkSpeedMbps,
     required this.frequencyMhz,
+    this.connType = 'Wi-Fi',
+  });
+}
+
+class UsbOtgDevice {
+  final String deviceName;
+  final String vendorId;
+  final String productId;
+  final String manufacturer;
+  final String product;
+  final String vendorGuess;
+  final bool hasPermission;
+  final bool hasSerial;
+  final bool hasEthernet;
+
+  UsbOtgDevice({
+    required this.deviceName,
+    required this.vendorId,
+    required this.productId,
+    required this.manufacturer,
+    required this.product,
+    required this.vendorGuess,
+    required this.hasPermission,
+    required this.hasSerial,
+    required this.hasEthernet,
   });
 }
 
@@ -92,6 +118,7 @@ class NativeBridge {
       rssi: (m['rssi'] as num?)?.toInt() ?? 0,
       linkSpeedMbps: (m['linkSpeed'] as num?)?.toInt() ?? 0,
       frequencyMhz: (m['frequency'] as num?)?.toInt() ?? 0,
+      connType: m['connType']?.toString() ?? 'Wi-Fi',
     );
   }
 
@@ -120,6 +147,40 @@ class NativeBridge {
         customName: nicknames[key] ?? nicknames[ip] ?? '',
       );
     }).toList();
+  }
+
+  static Future<List<UsbOtgDevice>> listUsbOtg() async {
+    final res = await _channel.invokeMethod('listUsbOtg');
+    final list = (res as List?) ?? [];
+    return list.map((item) {
+      final m = Map<String, dynamic>.from(item as Map);
+      return UsbOtgDevice(
+        deviceName: m['deviceName']?.toString() ?? '',
+        vendorId: m['vendorId']?.toString() ?? '',
+        productId: m['productId']?.toString() ?? '',
+        manufacturer: m['manufacturer']?.toString() ?? '',
+        product: m['product']?.toString() ?? '',
+        vendorGuess: m['vendorGuess']?.toString() ?? '',
+        hasPermission: m['hasPermission'] == true,
+        hasSerial: m['hasSerial'] == true,
+        hasEthernet: m['hasEthernet'] == true,
+      );
+    }).toList();
+  }
+
+  static Future<bool> requestUsbPermission(String deviceName) async {
+    final res = await _channel.invokeMethod('requestUsbPermission', {'deviceName': deviceName});
+    return res == true;
+  }
+
+  static Future<String> sendUsbAtCommand(String deviceName, String command) async {
+    final res = await _channel.invokeMethod('sendUsbAtCommand', {'deviceName': deviceName, 'command': command});
+    return res?.toString() ?? '';
+  }
+
+  static Future<Map<String, dynamic>> inspectRouterDeep(String host) async {
+    final res = await _channel.invokeMethod('inspectRouterDeep', {'host': host});
+    return Map<String, dynamic>.from(res as Map);
   }
 
   static Future<String> httpGetViaInternet(String url) async {
@@ -190,14 +251,13 @@ class NativeBridge {
         );
       }
     } catch (_) {
-      // Fallback to version.json
     }
 
     try {
       final raw = await httpGetViaInternet(AppVersionUrls.versionJsonUrl);
       final j = jsonDecode(raw) as Map<String, dynamic>;
-      final verName = j['versionName']?.toString() ?? '2.0.0';
-      final verCode = (j['versionCode'] as num?)?.toInt() ?? 2;
+      final verName = j['versionName']?.toString() ?? '3.0.0';
+      final verCode = (j['versionCode'] as num?)?.toInt() ?? 3;
       final url = isTradersEdition
           ? (j['tradersApkUrl']?.toString() ?? j['apkUrl']?.toString() ?? '')
           : (j['apkUrl']?.toString() ?? '');

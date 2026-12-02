@@ -1,7 +1,7 @@
 name: router_opener
 description: "مدير الراوتر الاحترافي - فتح وإدارة جميع الراوترات القديمة والحديثة"
 publish_to: 'none'
-version: 2.0.0+2
+version: 3.0.0+3
 
 environment:
   sdk: ^3.12.1

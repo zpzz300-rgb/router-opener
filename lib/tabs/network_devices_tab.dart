@@ -147,8 +147,12 @@ class _NetworkDevicesTabState extends State<NetworkDevicesTab> {
         padding: const EdgeInsets.all(12),
         children: [
           Card(
-            color: const Color(0xFF0D47A1),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            elevation: 0,
+            color: const Color(0xFFF0F9FF),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: Color(0xFFBAE6FD)),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
@@ -156,30 +160,30 @@ class _NetworkDevicesTabState extends State<NetworkDevicesTab> {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.wifi, color: Colors.white),
+                      const Icon(Icons.wifi, color: Color(0xFF0284C7)),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'الشبكة الحالية: ${wifi?.ssid ?? "-"}',
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                          'الشبكة (${wifi?.connType ?? "Wi-Fi"}): ${wifi?.ssid ?? "-"}',
+                          style: const TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 15),
                         ),
                       ),
                       ElevatedButton.icon(
                         onPressed: _scanning ? null : _scanNow,
                         icon: _scanning
-                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                             : const Icon(Icons.radar, size: 18),
-                        label: Text(_scanning ? 'جاري الفحص...' : 'فحص الشبكة'),
+                        label: Text(_scanning ? 'فحص...' : 'فحص الشبكة'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: const Color(0xFF0D47A1),
+                          backgroundColor: const Color(0xFF0284C7),
+                          foregroundColor: Colors.white,
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 10),
                   Wrap(
-                    spacing: 12,
+                    spacing: 10,
                     runSpacing: 6,
                     children: [
                       _chipInfo('البوابة: ${wifi?.gateway ?? "-"}'),
@@ -298,10 +302,11 @@ class _NetworkDevicesTabState extends State<NetworkDevicesTab> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.18),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFBAE6FD)),
       ),
-      child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 12)),
+      child: Text(text, style: const TextStyle(color: Color(0xFF0369A1), fontSize: 12, fontWeight: FontWeight.w500)),
     );
   }
 }
