@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../models/router_models.dart';
 import '../services/native_bridge.dart';
@@ -27,12 +29,13 @@ class RouterBrowserTab extends StatefulWidget {
 class _RouterBrowserTabState extends State<RouterBrowserTab>
     with AutomaticKeepAliveClientMixin {
   late final TextEditingController _ipCtrl;
-  late final WebViewController _webCtrl;
+  WebViewController? _webCtrl;
   bool _loading = true;
   int _progress = 0;
   String _statusMsg = 'جاري تجهيز الاتصال بالراوتر...';
   String? _pendingAutoUser;
   String? _pendingAutoPass;
+  String _lastProxyUrl = 'http://127.0.0.1:8888/';
 
   final List<String> _quickIps = const [
     '192.168.1.1',
@@ -50,86 +53,88 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
     super.initState();
     _ipCtrl = TextEditingController(text: widget.initialIp);
 
-    _webCtrl = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..enableZoom(true)
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onProgress: (p) {
-            if (mounted) setState(() => _progress = p);
-          },
-          onPageStarted: (_) {
-            if (mounted) setState(() => _loading = true);
-          },
-          onPageFinished: (_) async {
-            if (mounted) {
-              final title = await _webCtrl.getTitle();
-              setState(() {
-                _loading = false;
-                _statusMsg = (title != null && title.isNotEmpty && !title.startsWith('127.0.0.1'))
-                    ? 'متصل: ${_ipCtrl.text.trim()} ($title)'
-                    : 'متصل بالراوتر: ${_ipCtrl.text.trim()}';
-              });
-            }
-            if (_pendingAutoUser != null || _pendingAutoPass != null) {
-              await _injectCredentials(_pendingAutoUser ?? 'admin', _pendingAutoPass ?? '');
-              _pendingAutoUser = null;
-              _pendingAutoPass = null;
-            }
-          },
-          onWebResourceError: (err) {
-            if (mounted && err.isForMainFrame == true) {
-              setState(() {
-                _loading = false;
-                _statusMsg = 'تعذر تحميل الصفحة: ${err.description}';
-              });
-            }
-          },
-        ),
-      )
-      ..setOnJavaScriptAlertDialog((req) async {
-        if (!mounted) return;
-        await showDialog<void>(
-          context: context,
-          builder: (ctx) => Directionality(
-            textDirection: TextDirection.rtl,
-            child: AlertDialog(
-              title: const Text('تنبيه من الراوتر'),
-              content: Text(req.message),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('حسناً'),
-                ),
-              ],
-            ),
+    if (!Platform.isWindows) {
+      _webCtrl = WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..enableZoom(true)
+        ..setNavigationDelegate(
+          NavigationDelegate(
+            onProgress: (p) {
+              if (mounted) setState(() => _progress = p);
+            },
+            onPageStarted: (_) {
+              if (mounted) setState(() => _loading = true);
+            },
+            onPageFinished: (_) async {
+              if (mounted && _webCtrl != null) {
+                final title = await _webCtrl!.getTitle();
+                setState(() {
+                  _loading = false;
+                  _statusMsg = (title != null && title.isNotEmpty && !title.startsWith('127.0.0.1'))
+                      ? 'متصل: ${_ipCtrl.text.trim()} ($title)'
+                      : 'متصل بالراوتر: ${_ipCtrl.text.trim()}';
+                });
+              }
+              if (_pendingAutoUser != null || _pendingAutoPass != null) {
+                await _injectCredentials(_pendingAutoUser ?? 'admin', _pendingAutoPass ?? '');
+                _pendingAutoUser = null;
+                _pendingAutoPass = null;
+              }
+            },
+            onWebResourceError: (err) {
+              if (mounted && err.isForMainFrame == true) {
+                setState(() {
+                  _loading = false;
+                  _statusMsg = 'تعذر تحميل الصفحة: ${err.description}';
+                });
+              }
+            },
           ),
-        );
-      })
-      ..setOnJavaScriptConfirmDialog((req) async {
-        if (!mounted) return false;
-        final res = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => Directionality(
-            textDirection: TextDirection.rtl,
-            child: AlertDialog(
-              title: const Text('تأكيد'),
-              content: Text(req.message),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(false),
-                  child: const Text('إلغاء'),
-                ),
-                ElevatedButton(
-                  onPressed: () => Navigator.of(ctx).pop(true),
-                  child: const Text('نعم'),
-                ),
-              ],
+        )
+        ..setOnJavaScriptAlertDialog((req) async {
+          if (!mounted) return;
+          await showDialog<void>(
+            context: context,
+            builder: (ctx) => Directionality(
+              textDirection: TextDirection.rtl,
+              child: AlertDialog(
+                title: const Text('تنبيه من الراوتر'),
+                content: Text(req.message),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('حسناً'),
+                  ),
+                ],
+              ),
             ),
-          ),
-        );
-        return res ?? false;
-      });
+          );
+        })
+        ..setOnJavaScriptConfirmDialog((req) async {
+          if (!mounted) return false;
+          final res = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => Directionality(
+              textDirection: TextDirection.rtl,
+              child: AlertDialog(
+                title: const Text('تأكيد'),
+                content: Text(req.message),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(false),
+                    child: const Text('إلغاء'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () => Navigator.of(ctx).pop(true),
+                    child: const Text('نعم'),
+                  ),
+                ],
+              ),
+            ),
+          );
+          return res ?? false;
+        });
+    }
 
     widget.controller.openIpCallback = (ip, {String? autoUser, String? autoPass}) {
       _ipCtrl.text = ip;
@@ -152,7 +157,17 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
     }
     try {
       final proxyUrl = await NativeBridge.startProxy(ip);
-      await _webCtrl.loadRequest(Uri.parse(proxyUrl));
+      _lastProxyUrl = proxyUrl;
+      if (_webCtrl != null) {
+        await _webCtrl!.loadRequest(Uri.parse(proxyUrl));
+      } else {
+        if (mounted) {
+          setState(() {
+            _loading = false;
+            _statusMsg = 'جاهز للفتح على الكمبيوتر ($ip) عبر $proxyUrl';
+          });
+        }
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -164,6 +179,15 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
   }
 
   Future<void> _injectCredentials(String user, String pass) async {
+    if (_webCtrl == null) {
+      await Clipboard.setData(ClipboardData(text: pass));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('المستخدم: $user — تم نسخ كلمة السر للحافظة!')),
+        );
+      }
+      return;
+    }
     final uJson = jsonEncode(user);
     final pJson = jsonEncode(pass);
     final js = '''
@@ -176,7 +200,7 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
       })();
     ''';
     try {
-      await _webCtrl.runJavaScript(js);
+      await _webCtrl!.runJavaScript(js);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -246,8 +270,8 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
                     icon: const Icon(Icons.arrow_back_ios_new, size: 18),
                     tooltip: 'رجوع',
                     onPressed: () async {
-                      if (await _webCtrl.canGoBack()) {
-                        await _webCtrl.goBack();
+                      if (_webCtrl != null && await _webCtrl!.canGoBack()) {
+                        await _webCtrl!.goBack();
                       }
                     },
                   ),
@@ -283,7 +307,7 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
                   IconButton(
                     icon: const Icon(Icons.refresh),
                     tooltip: 'تحديث الصفحة',
-                    onPressed: () => _webCtrl.reload(),
+                    onPressed: () => _webCtrl != null ? _webCtrl!.reload() : _openRouter(),
                   ),
                 ],
               ),
@@ -334,7 +358,52 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
             minHeight: 3,
           ),
         Expanded(
-          child: WebViewWidget(controller: _webCtrl),
+          child: _webCtrl != null
+              ? WebViewWidget(controller: _webCtrl!)
+              : Center(
+                  child: Card(
+                    elevation: 0,
+                    color: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      side: const BorderSide(color: Color(0xFFE2E8F0)),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.router, size: 56, color: Color(0xFF0284C7)),
+                          const SizedBox(height: 12),
+                          Text(
+                            'صفحة الراوتر (${_ipCtrl.text.trim()}) جاهزة على الكمبيوتر عبر المترجم الذكي',
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'يدعم الراوترات القديمة (TLS 1.0) والحديثة بدون أخطاء المتصفح',
+                            style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                          ),
+                          const SizedBox(height: 16),
+                          ElevatedButton.icon(
+                            onPressed: () async {
+                              await _openRouter();
+                              await NativeBridge.openUrl(_lastProxyUrl);
+                            },
+                            icon: const Icon(Icons.open_in_browser),
+                            label: const Text('فتح شاشة الراوتر الآن'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0284C7),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
         ),
       ],
     );

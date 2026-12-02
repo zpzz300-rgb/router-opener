@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -77,6 +78,10 @@ class _QrScannerPageState extends State<QrScannerPage> {
   }
 
   Future<void> _ensurePerm() async {
+    if (Platform.isWindows) {
+      if (mounted) setState(() { _hasPermission = false; _checked = true; });
+      return;
+    }
     final status = await Permission.camera.request();
     if (mounted) {
       setState(() {
