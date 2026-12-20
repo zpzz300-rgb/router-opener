@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -5,21 +6,28 @@ import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../models/router_models.dart';
 import '../services/native_bridge.dart';
+import '../services/zte_extractor_js.dart';
 
 class RouterBrowserController {
-  void Function(String ip, {String? autoUser, String? autoPass})? openIpCallback;
+  void Function(String ip, {String? autoUser, String? autoPass, bool autoSubmit})? openIpCallback;
+  Future<void> Function()? syncAllCallback;
+  Future<void> Function(String action, String payload)? runActionCallback;
 }
 
 class RouterBrowserTab extends StatefulWidget {
   final RouterBrowserController controller;
   final List<SavedRouter> savedRouters;
   final String initialIp;
+  final void Function(Map<String, dynamic> partial, String routerIp)? onMonitorData;
+  final VoidCallback? onJumpToDashboard;
 
   const RouterBrowserTab({
     super.key,
     required this.controller,
     required this.savedRouters,
     required this.initialIp,
+    this.onMonitorData,
+    this.onJumpToDashboard,
   });
 
   @override
@@ -35,6 +43,8 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
   String _statusMsg = 'جاري تجهيز الاتصال بالراوتر...';
   String? _pendingAutoUser;
   String? _pendingAutoPass;
+  bool _pendingAutoSubmit = false;
+  bool _syncing = false;
   String _lastProxyUrl = 'http://127.0.0.1:8888/';
 
   final List<String> _quickIps = const [
@@ -57,6 +67,20 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
       _webCtrl = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
         ..enableZoom(true)
+        ..addJavaScriptChannel(
+          'RouterMonitor',
+          onMessageReceived: (msg) {
+            try {
+              final decoded = jsonDecode(msg.message);
+              if (decoded is Map) {
+                widget.onMonitorData?.call(
+                  Map<String, dynamic>.from(decoded),
+                  _ipCtrl.text.trim().isEmpty ? '192.168.1.1' : _ipCtrl.text.trim(),
+                );
+              }
+            } catch (_) {}
+          },
+        )
         ..setNavigationDelegate(
           NavigationDelegate(
             onProgress: (p) {
@@ -76,10 +100,17 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
                 });
               }
               if (_pendingAutoUser != null || _pendingAutoPass != null) {
-                await _injectCredentials(_pendingAutoUser ?? 'admin', _pendingAutoPass ?? '');
+                await _injectCredentials(
+                  _pendingAutoUser ?? 'admin',
+                  _pendingAutoPass ?? '',
+                  autoSubmit: _pendingAutoSubmit,
+                );
                 _pendingAutoUser = null;
                 _pendingAutoPass = null;
+                _pendingAutoSubmit = false;
               }
+              // Auto-scrape visible status into the live monitor dashboard
+              await _scrapeCurrentPage();
             },
             onWebResourceError: (err) {
               if (mounted && err.isForMainFrame == true) {
@@ -136,14 +167,95 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
         });
     }
 
-    widget.controller.openIpCallback = (ip, {String? autoUser, String? autoPass}) {
+    widget.controller.openIpCallback = (ip, {String? autoUser, String? autoPass, bool autoSubmit = false}) {
       _ipCtrl.text = ip;
       _pendingAutoUser = autoUser;
       _pendingAutoPass = autoPass;
+      _pendingAutoSubmit = autoSubmit;
       _openRouter();
     };
 
+    widget.controller.syncAllCallback = _syncAllRouterPages;
+    widget.controller.runActionCallback = _runControlAction;
+
     _openRouter();
+  }
+
+  Future<void> _runControlAction(String action, String payload) async {
+    if (_webCtrl == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('افتح صفحة الراوتر على الموبايل لتطبيق الإعدادات مباشرة.')),
+        );
+      }
+      return;
+    }
+    try {
+      if (action == 'open_ssid') {
+        await _webCtrl!.runJavaScript(ZteExtractorJs.openSsidConfigJs(payload));
+      } else if (action == 'open_acl') {
+        await _webCtrl!.runJavaScript(ZteExtractorJs.openMacFilterJs());
+      } else if (action == 'open_qos') {
+        await _webCtrl!.runJavaScript(ZteExtractorJs.openQosJs());
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _scrapeCurrentPage() async {
+    if (_webCtrl == null) return;
+    try {
+      await _webCtrl!.runJavaScript(ZteExtractorJs.scrapeCurrentPage);
+    } catch (_) {}
+  }
+
+  Future<void> _clickRouterMenu(String label) async {
+    if (_webCtrl == null) return;
+    try {
+      await _webCtrl!.runJavaScript(ZteExtractorJs.clickMenuByText(label));
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      await _scrapeCurrentPage();
+    } catch (_) {}
+  }
+
+  Future<void> _syncAllRouterPages() async {
+    if (_webCtrl == null || _syncing) {
+      if (_webCtrl == null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('ميزة السحب التلقائي تعمل داخل متصفح الموبايل بعد تسجيل الدخول.')),
+        );
+      }
+      return;
+    }
+    setState(() {
+      _syncing = true;
+      _statusMsg = 'جاري سحب بيانات الخط والواي فاي والمتصلين...';
+    });
+    try {
+      await _scrapeCurrentPage();
+      await _clickRouterMenu('Internet');
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await _scrapeCurrentPage();
+      await _clickRouterMenu('Security');
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await _scrapeCurrentPage();
+      await _clickRouterMenu('Local Network');
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await _clickRouterMenu('WLAN Client Status');
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await _scrapeCurrentPage();
+      await _clickRouterMenu('Management & Diagnosis');
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await _scrapeCurrentPage();
+      if (mounted) {
+        setState(() => _statusMsg = 'تم تحديث بيانات المراقبة بنجاح!');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم سحب كل بيانات الراوتر وتحديث لوحة المراقبة!')),
+        );
+      }
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
   }
 
   Future<void> _openRouter() async {
@@ -178,7 +290,7 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
     }
   }
 
-  Future<void> _injectCredentials(String user, String pass) async {
+  Future<void> _injectCredentials(String user, String pass, {bool autoSubmit = false}) async {
     if (_webCtrl == null) {
       await Clipboard.setData(ClipboardData(text: pass));
       if (mounted) {
@@ -190,12 +302,17 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
     }
     final uJson = jsonEncode(user);
     final pJson = jsonEncode(pass);
+    final doSubmit = autoSubmit && pass.isNotEmpty ? 'true' : 'false';
     final js = '''
       (function() {
         var u = document.getElementById('Frm_Username') || document.getElementById('Frm_UserName') || document.querySelector('input[type="text"], input[name*="user" i]');
         var p = document.getElementById('Frm_Password') || document.querySelector('input[type="password"]');
         if (u) { u.value = $uJson; u.dispatchEvent(new Event('change')); }
         if (p) { p.value = $pJson; p.dispatchEvent(new Event('change')); }
+        if ($doSubmit && u && p) {
+          var btn = document.getElementById('LoginId') || document.querySelector('input[type="submit"], button[type="submit"], button');
+          if (btn) { setTimeout(function() { btn.click(); }, 250); }
+        }
         return (u ? 1 : 0) + (p ? 1 : 0);
       })();
     ''';
@@ -203,9 +320,11 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
       await _webCtrl!.runJavaScript(js);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تم ملء اسم الدخول وكلمة السر في الصفحة بنجاح!'),
-            duration: Duration(seconds: 2),
+          SnackBar(
+            content: Text(autoSubmit && pass.isNotEmpty
+                ? 'جاري تسجيل الدخول تلقائياً...'
+                : 'تم ملء اسم الدخول وكلمة السر في الصفحة بنجاح!'),
+            duration: const Duration(seconds: 2),
           ),
         );
       }
@@ -317,9 +436,40 @@ class _RouterBrowserTabState extends State<RouterBrowserTab>
                 child: Row(
                   children: [
                     ActionChip(
+                      avatar: _syncing
+                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.sync, size: 16, color: Color(0xFF0284C7)),
+                      label: const Text('سحب للمراقبة'),
+                      onPressed: _syncing
+                          ? null
+                          : () async {
+                              await _syncAllRouterPages();
+                              widget.onJumpToDashboard?.call();
+                            },
+                    ),
+                    const SizedBox(width: 6),
+                    ActionChip(
                       avatar: const Icon(Icons.key, size: 16, color: Color(0xFF6A1B9A)),
-                      label: const Text('ملء تلقائي للدخول'),
+                      label: const Text('دخول تلقائي'),
                       onPressed: _showAutoFillPicker,
+                    ),
+                    const SizedBox(width: 6),
+                    ActionChip(
+                      avatar: const Icon(Icons.speed, size: 16, color: Color(0xFF10B981)),
+                      label: const Text('DSL'),
+                      onPressed: () => _clickRouterMenu('Internet'),
+                    ),
+                    const SizedBox(width: 6),
+                    ActionChip(
+                      avatar: const Icon(Icons.wifi, size: 16, color: Color(0xFF0284C7)),
+                      label: const Text('الواي فاي'),
+                      onPressed: () => _clickRouterMenu('Local Network'),
+                    ),
+                    const SizedBox(width: 6),
+                    ActionChip(
+                      avatar: const Icon(Icons.security, size: 16, color: Color(0xFFD97706)),
+                      label: const Text('الأمان'),
+                      onPressed: () => _clickRouterMenu('Security'),
                     ),
                     const SizedBox(width: 6),
                     ..._quickIps.map(

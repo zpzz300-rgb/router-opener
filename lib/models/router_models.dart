@@ -165,6 +165,390 @@ class BlockedEntry {
       );
 }
 
+class RouterClientInfo {
+  final String name;
+  final String mac;
+  final String ipv4;
+  final String ipv6;
+  final String band; // '2.4GHz' | '5GHz' | 'LAN' | 'Wi-Fi'
+  final String ssid;
+
+  const RouterClientInfo({
+    required this.name,
+    required this.mac,
+    required this.ipv4,
+    this.ipv6 = '',
+    this.band = 'Wi-Fi',
+    this.ssid = '',
+  });
+
+  /// Returns true when the MAC address uses the locally-administered bit
+  /// (common on Android/iOS randomized private Wi-Fi addresses).
+  bool get isRandomizedMac => isMacLocallyAdministered(mac);
+
+  static bool isMacLocallyAdministered(String mac) {
+    final clean = mac.replaceAll(RegExp(r'[^0-9a-fA-F]'), '');
+    if (clean.length < 2) return false;
+    final firstByte = int.tryParse(clean.substring(0, 2), radix: 16);
+    if (firstByte == null) return false;
+    return (firstByte & 0x02) != 0;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'mac': mac,
+        'ipv4': ipv4,
+        'ipv6': ipv6,
+        'band': band,
+        'ssid': ssid,
+      };
+
+  factory RouterClientInfo.fromJson(Map<String, dynamic> j) => RouterClientInfo(
+        name: j['name']?.toString() ?? 'جهاز متصل',
+        mac: j['mac']?.toString().toUpperCase() ?? '',
+        ipv4: j['ipv4']?.toString() ?? '',
+        ipv6: j['ipv6']?.toString() ?? '',
+        band: j['band']?.toString() ?? 'Wi-Fi',
+        ssid: j['ssid']?.toString() ?? '',
+      );
+}
+
+class RouterLiveSnapshot {
+  final String routerIp;
+  final String model;
+  final String softwareVersion;
+  final String linkStatus;
+  final String modulation;
+  final int actualDownKbps;
+  final int actualUpKbps;
+  final int attainableDownKbps;
+  final int attainableUpKbps;
+  final double snrDownDb;
+  final double snrUpDb;
+  final double attenuationDownDb;
+  final double attenuationUpDb;
+  final int crcDown;
+  final int crcUp;
+  final int fecDown;
+  final int fecUp;
+  final String uptime;
+  final bool wifi24On;
+  final String wifi24Channel;
+  final String wifi24Ssid;
+  final String wifi24Enc;
+  final bool wifi5On;
+  final String wifi5Channel;
+  final String wifi5Ssid;
+  final String wifi5Enc;
+  final bool firewallOn;
+  final String firewallLevel;
+  final bool antiHackingOn;
+  final bool wpsEnabled;
+  final List<RouterClientInfo> clients;
+  final String capturedAt;
+
+  const RouterLiveSnapshot({
+    this.routerIp = '192.168.1.1',
+    this.model = '',
+    this.softwareVersion = '',
+    this.linkStatus = '',
+    this.modulation = '',
+    this.actualDownKbps = 0,
+    this.actualUpKbps = 0,
+    this.attainableDownKbps = 0,
+    this.attainableUpKbps = 0,
+    this.snrDownDb = 0,
+    this.snrUpDb = 0,
+    this.attenuationDownDb = 0,
+    this.attenuationUpDb = 0,
+    this.crcDown = 0,
+    this.crcUp = 0,
+    this.fecDown = 0,
+    this.fecUp = 0,
+    this.uptime = '',
+    this.wifi24On = false,
+    this.wifi24Channel = '',
+    this.wifi24Ssid = '',
+    this.wifi24Enc = '',
+    this.wifi5On = false,
+    this.wifi5Channel = '',
+    this.wifi5Ssid = '',
+    this.wifi5Enc = '',
+    this.firewallOn = false,
+    this.firewallLevel = '',
+    this.antiHackingOn = false,
+    this.wpsEnabled = false,
+    this.clients = const [],
+    this.capturedAt = '',
+  });
+
+  double get actualDownMbps => actualDownKbps / 1000.0;
+  double get actualUpMbps => actualUpKbps / 1000.0;
+  double get attainableDownMbps => attainableDownKbps / 1000.0;
+  double get attainableUpMbps => attainableUpKbps / 1000.0;
+
+  double computeHealthScore() {
+    double score = 10.0;
+    if (linkStatus.toLowerCase() != 'up' && linkStatus.isNotEmpty) {
+      score -= 4.0;
+    }
+    if (snrDownDb > 0 && snrDownDb < 6.0) {
+      score -= 2.0;
+    } else if (snrDownDb >= 6.0 && snrDownDb < 9.0) {
+      score -= 0.5;
+    }
+    if (crcDown > 100 || crcUp > 50) {
+      score -= 2.0;
+    } else if (crcDown > 0 || crcUp > 0) {
+      score -= 0.5;
+    }
+    if (fecDown > 20000) {
+      score -= 0.5;
+    }
+    if (wpsEnabled) {
+      score -= 1.0;
+    }
+    if (wifi24On && wifi24Channel.isNotEmpty) {
+      final ch = int.tryParse(wifi24Channel);
+      if (ch != null && ch != 1 && ch != 6 && ch != 11) {
+        score -= 0.5;
+      }
+    }
+    if (!firewallOn && firewallLevel.isNotEmpty) {
+      score -= 1.0;
+    }
+    return score.clamp(1.0, 10.0);
+  }
+
+  List<String> buildAdviceNotes() {
+    final notes = <String>[];
+    if (linkStatus.isNotEmpty && linkStatus.toLowerCase() != 'up') {
+      notes.add('خط الـ DSL غير متصل حالياً — راجع سلك التليفون الأرضي.');
+    }
+    if (crcDown > 0 || crcUp > 0) {
+      notes.add('يوجد أخطاء CRC ($crcDown/$crcUp) قد تسبب تقطيعاً — افحص السبلتر والسلك.');
+    } else if (fecDown > 15000) {
+      notes.add('أخطاء FEC مرتفعة قليلاً ($fecDown) — تشويش خفيف على السلك أو الفلتر، لكنها تُصحح تلقائياً.');
+    }
+    if (snrDownDb > 0 && snrDownDb < 7.0) {
+      notes.add('هامش التشويش SNR منخفض (${snrDownDb.toStringAsFixed(1)} dB) — قد يفصل الخط عند الضغط.');
+    }
+    if (wifi24On && wifi24Channel.isNotEmpty) {
+      final ch = int.tryParse(wifi24Channel);
+      if (ch != null && ch != 1 && ch != 6 && ch != 11) {
+        notes.add('قناة 2.4GHz ($wifi24Channel) متداخلة — الأفضل تثبيتها على 1 أو 6 أو 11.');
+      }
+    }
+    if (wpsEnabled) {
+      notes.add('خاصية WPS مفعلة — يُفضل إيقافها لحماية الواي فاي.');
+    }
+    if (notes.isEmpty && linkStatus.isNotEmpty) {
+      notes.add('كل قراءات الخط والأمان ممتازة ولا توجد مشاكل واضحة.');
+    }
+    return notes;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'routerIp': routerIp,
+        'model': model,
+        'softwareVersion': softwareVersion,
+        'linkStatus': linkStatus,
+        'modulation': modulation,
+        'actualDownKbps': actualDownKbps,
+        'actualUpKbps': actualUpKbps,
+        'attainableDownKbps': attainableDownKbps,
+        'attainableUpKbps': attainableUpKbps,
+        'snrDownDb': snrDownDb,
+        'snrUpDb': snrUpDb,
+        'attenuationDownDb': attenuationDownDb,
+        'attenuationUpDb': attenuationUpDb,
+        'crcDown': crcDown,
+        'crcUp': crcUp,
+        'fecDown': fecDown,
+        'fecUp': fecUp,
+        'uptime': uptime,
+        'wifi24On': wifi24On,
+        'wifi24Channel': wifi24Channel,
+        'wifi24Ssid': wifi24Ssid,
+        'wifi24Enc': wifi24Enc,
+        'wifi5On': wifi5On,
+        'wifi5Channel': wifi5Channel,
+        'wifi5Ssid': wifi5Ssid,
+        'wifi5Enc': wifi5Enc,
+        'firewallOn': firewallOn,
+        'firewallLevel': firewallLevel,
+        'antiHackingOn': antiHackingOn,
+        'wpsEnabled': wpsEnabled,
+        'clients': clients.map((c) => c.toJson()).toList(),
+        'capturedAt': capturedAt,
+      };
+
+  factory RouterLiveSnapshot.fromJson(Map<String, dynamic> j) => RouterLiveSnapshot(
+        routerIp: j['routerIp']?.toString() ?? '192.168.1.1',
+        model: j['model']?.toString() ?? '',
+        softwareVersion: j['softwareVersion']?.toString() ?? '',
+        linkStatus: j['linkStatus']?.toString() ?? '',
+        modulation: j['modulation']?.toString() ?? '',
+        actualDownKbps: (j['actualDownKbps'] as num?)?.toInt() ?? 0,
+        actualUpKbps: (j['actualUpKbps'] as num?)?.toInt() ?? 0,
+        attainableDownKbps: (j['attainableDownKbps'] as num?)?.toInt() ?? 0,
+        attainableUpKbps: (j['attainableUpKbps'] as num?)?.toInt() ?? 0,
+        snrDownDb: (j['snrDownDb'] as num?)?.toDouble() ?? 0,
+        snrUpDb: (j['snrUpDb'] as num?)?.toDouble() ?? 0,
+        attenuationDownDb: (j['attenuationDownDb'] as num?)?.toDouble() ?? 0,
+        attenuationUpDb: (j['attenuationUpDb'] as num?)?.toDouble() ?? 0,
+        crcDown: (j['crcDown'] as num?)?.toInt() ?? 0,
+        crcUp: (j['crcUp'] as num?)?.toInt() ?? 0,
+        fecDown: (j['fecDown'] as num?)?.toInt() ?? 0,
+        fecUp: (j['fecUp'] as num?)?.toInt() ?? 0,
+        uptime: j['uptime']?.toString() ?? '',
+        wifi24On: j['wifi24On'] == true,
+        wifi24Channel: j['wifi24Channel']?.toString() ?? '',
+        wifi24Ssid: j['wifi24Ssid']?.toString() ?? '',
+        wifi24Enc: j['wifi24Enc']?.toString() ?? '',
+        wifi5On: j['wifi5On'] == true,
+        wifi5Channel: j['wifi5Channel']?.toString() ?? '',
+        wifi5Ssid: j['wifi5Ssid']?.toString() ?? '',
+        wifi5Enc: j['wifi5Enc']?.toString() ?? '',
+        firewallOn: j['firewallOn'] == true,
+        firewallLevel: j['firewallLevel']?.toString() ?? '',
+        antiHackingOn: j['antiHackingOn'] == true,
+        wpsEnabled: j['wpsEnabled'] == true,
+        clients: ((j['clients'] as List?) ?? [])
+            .map((e) => RouterClientInfo.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList(),
+        capturedAt: j['capturedAt']?.toString() ?? '',
+      );
+}
+
+class WifiSsidProfile {
+  final String id; // 'SSID1', 'SSID2', 'SSID5', 'SSID6'
+  final String label;
+  final String band; // '2.4GHz' | '5GHz'
+  final String name;
+  final String password;
+  final bool enabled;
+  final bool hidden;
+  final bool clientIsolation;
+  final double speedLimitMbps; // 0 = unlimited
+  final int maxClients; // 0 = unlimited
+
+  const WifiSsidProfile({
+    required this.id,
+    required this.label,
+    required this.band,
+    required this.name,
+    this.password = '',
+    this.enabled = false,
+    this.hidden = false,
+    this.clientIsolation = false,
+    this.speedLimitMbps = 0,
+    this.maxClients = 0,
+  });
+
+  WifiSsidProfile copyWith({
+    String? name,
+    String? password,
+    bool? enabled,
+    bool? hidden,
+    bool? clientIsolation,
+    double? speedLimitMbps,
+    int? maxClients,
+  }) =>
+      WifiSsidProfile(
+        id: id,
+        label: label,
+        band: band,
+        name: name ?? this.name,
+        password: password ?? this.password,
+        enabled: enabled ?? this.enabled,
+        hidden: hidden ?? this.hidden,
+        clientIsolation: clientIsolation ?? this.clientIsolation,
+        speedLimitMbps: speedLimitMbps ?? this.speedLimitMbps,
+        maxClients: maxClients ?? this.maxClients,
+      );
+
+  String toWifiQrPayload() {
+    final s = name.replaceAll(';', r'\;').replaceAll(':', r'\:');
+    final p = password.replaceAll(';', r'\;').replaceAll(':', r'\:');
+    final enc = password.isEmpty ? 'nopass' : 'WPA';
+    return 'WIFI:T:$enc;S:$s;P:$p;H:${hidden ? 'true' : 'false'};;';
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'label': label,
+        'band': band,
+        'name': name,
+        'password': password,
+        'enabled': enabled,
+        'hidden': hidden,
+        'clientIsolation': clientIsolation,
+        'speedLimitMbps': speedLimitMbps,
+        'maxClients': maxClients,
+      };
+
+  factory WifiSsidProfile.fromJson(Map<String, dynamic> j) => WifiSsidProfile(
+        id: j['id']?.toString() ?? 'SSID1',
+        label: j['label']?.toString() ?? 'الشبكة الرئيسية',
+        band: j['band']?.toString() ?? '2.4GHz',
+        name: j['name']?.toString() ?? 'WE_WiFi',
+        password: j['password']?.toString() ?? '',
+        enabled: j['enabled'] == true,
+        hidden: j['hidden'] == true,
+        clientIsolation: j['clientIsolation'] == true,
+        speedLimitMbps: (j['speedLimitMbps'] as num?)?.toDouble() ?? 0,
+        maxClients: (j['maxClients'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class WhitelistEntry {
+  final String mac;
+  final String name;
+  final String tag; // 'عائلة' | 'شغل' | 'ضيف' | 'كاميرا' | 'أخرى'
+  final double speedLimitMbps; // 0 = unlimited
+  final String addedAt;
+
+  const WhitelistEntry({
+    required this.mac,
+    required this.name,
+    this.tag = 'عائلة',
+    this.speedLimitMbps = 0,
+    this.addedAt = '',
+  });
+
+  bool get isRandomizedMac => RouterClientInfo.isMacLocallyAdministered(mac);
+
+  WhitelistEntry copyWith({
+    String? name,
+    String? tag,
+    double? speedLimitMbps,
+  }) =>
+      WhitelistEntry(
+        mac: mac,
+        name: name ?? this.name,
+        tag: tag ?? this.tag,
+        speedLimitMbps: speedLimitMbps ?? this.speedLimitMbps,
+        addedAt: addedAt,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'mac': mac,
+        'name': name,
+        'tag': tag,
+        'speedLimitMbps': speedLimitMbps,
+        'addedAt': addedAt,
+      };
+
+  factory WhitelistEntry.fromJson(Map<String, dynamic> j) => WhitelistEntry(
+        mac: j['mac']?.toString().toUpperCase() ?? '',
+        name: j['name']?.toString() ?? 'جهاز مسموح',
+        tag: j['tag']?.toString() ?? 'عائلة',
+        speedLimitMbps: (j['speedLimitMbps'] as num?)?.toDouble() ?? 0,
+        addedAt: j['addedAt']?.toString() ?? '',
+      );
+}
+
 class UpgradeIdea {
   final int number;
   final String title;

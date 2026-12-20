@@ -8,9 +8,11 @@ import 'services/storage_service.dart';
 import 'tabs/network_devices_tab.dart';
 import 'tabs/otg_saudi_tab.dart';
 import 'tabs/router_browser_tab.dart';
+import 'tabs/router_dashboard_tab.dart';
 import 'tabs/speed_qos_tab.dart';
 import 'tabs/traders_upgrades_tab.dart';
 import 'tabs/vault_qr_tab.dart';
+import 'tabs/wifi_control_tab.dart';
 import 'widgets/qr_widget.dart';
 
 void main() {
@@ -63,6 +65,8 @@ class _MainShellState extends State<MainShell> {
   bool _bootstrapped = false;
 
   List<SavedRouter> _savedRouters = [];
+  RouterLiveSnapshot? _liveSnapshot;
+  Set<String> _knownMacs = {};
 
   RemoteUpdateInfo? _remoteUpdate;
   bool _updateAvailable = false;
@@ -92,6 +96,8 @@ class _MainShellState extends State<MainShell> {
     final isTraders = pkgName.endsWith('.traders');
     final tradersMode = await StorageService.loadTradersMode(defaultValue: isTraders);
     final routers = await StorageService.loadRouters();
+    final lastSnap = await StorageService.loadLastSnapshot();
+    final knownMacs = await StorageService.loadKnownMacs();
     final wifi = await NativeBridge.getWifiInfo();
 
     if (mounted) {
@@ -101,12 +107,105 @@ class _MainShellState extends State<MainShell> {
         _isTradersEdition = isTraders;
         _tradersModeEnabled = isTraders || tradersMode;
         _savedRouters = routers;
+        _liveSnapshot = lastSnap;
+        _knownMacs = knownMacs;
         _initialIp = wifi.gateway;
         _bootstrapped = true;
       });
     }
 
     _checkUpdates(autoDownload: true);
+  }
+
+  String _formatNow() {
+    final now = DateTime.now();
+    final h = now.hour.toString().padLeft(2, '0');
+    final m = now.minute.toString().padLeft(2, '0');
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} $h:$m';
+  }
+
+  Future<void> _mergeMonitorData(Map<String, dynamic> p, String routerIp) async {
+    if (p['hasLoginForm'] == true && p['linkStatus'] == null && p['clients'] == null) {
+      return;
+    }
+    final cur = _liveSnapshot ?? RouterLiveSnapshot(routerIp: routerIp);
+    final rawClients = p['clients'];
+    List<RouterClientInfo> clients = cur.clients;
+    if (rawClients is List && rawClients.isNotEmpty) {
+      clients = rawClients
+          .map((e) => RouterClientInfo.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+      if (_knownMacs.isEmpty) {
+        _knownMacs = clients.map((c) => c.mac.toUpperCase()).where((m) => m.isNotEmpty).toSet();
+        await StorageService.saveKnownMacs(_knownMacs);
+      }
+    }
+
+    final updated = RouterLiveSnapshot(
+      routerIp: routerIp,
+      model: (p['model']?.toString().isNotEmpty ?? false) ? p['model'].toString() : cur.model,
+      softwareVersion: (p['softwareVersion']?.toString().isNotEmpty ?? false)
+          ? p['softwareVersion'].toString()
+          : cur.softwareVersion,
+      linkStatus: (p['linkStatus']?.toString().isNotEmpty ?? false) ? p['linkStatus'].toString() : cur.linkStatus,
+      modulation: (p['modulation']?.toString().isNotEmpty ?? false) ? p['modulation'].toString() : cur.modulation,
+      actualDownKbps: (p['actualDownKbps'] as num?)?.toInt() ?? cur.actualDownKbps,
+      actualUpKbps: (p['actualUpKbps'] as num?)?.toInt() ?? cur.actualUpKbps,
+      attainableDownKbps: (p['attainableDownKbps'] as num?)?.toInt() ?? cur.attainableDownKbps,
+      attainableUpKbps: (p['attainableUpKbps'] as num?)?.toInt() ?? cur.attainableUpKbps,
+      snrDownDb: (p['snrDownDb'] as num?)?.toDouble() ?? cur.snrDownDb,
+      snrUpDb: (p['snrUpDb'] as num?)?.toDouble() ?? cur.snrUpDb,
+      attenuationDownDb: (p['attenuationDownDb'] as num?)?.toDouble() ?? cur.attenuationDownDb,
+      attenuationUpDb: (p['attenuationUpDb'] as num?)?.toDouble() ?? cur.attenuationUpDb,
+      crcDown: (p['crcDown'] as num?)?.toInt() ?? cur.crcDown,
+      crcUp: (p['crcUp'] as num?)?.toInt() ?? cur.crcUp,
+      fecDown: (p['fecDown'] as num?)?.toInt() ?? cur.fecDown,
+      fecUp: (p['fecUp'] as num?)?.toInt() ?? cur.fecUp,
+      uptime: (p['uptime']?.toString().isNotEmpty ?? false) ? p['uptime'].toString() : cur.uptime,
+      wifi24On: p.containsKey('wifi24On') ? p['wifi24On'] == true : cur.wifi24On,
+      wifi24Channel: (p['wifi24Channel']?.toString().isNotEmpty ?? false)
+          ? p['wifi24Channel'].toString()
+          : cur.wifi24Channel,
+      wifi24Ssid: (p['wifi24Ssid']?.toString().isNotEmpty ?? false) ? p['wifi24Ssid'].toString() : cur.wifi24Ssid,
+      wifi24Enc: (p['wifi24Enc']?.toString().isNotEmpty ?? false) ? p['wifi24Enc'].toString() : cur.wifi24Enc,
+      wifi5On: p.containsKey('wifi5On') ? p['wifi5On'] == true : cur.wifi5On,
+      wifi5Channel: (p['wifi5Channel']?.toString().isNotEmpty ?? false)
+          ? p['wifi5Channel'].toString()
+          : cur.wifi5Channel,
+      wifi5Ssid: (p['wifi5Ssid']?.toString().isNotEmpty ?? false) ? p['wifi5Ssid'].toString() : cur.wifi5Ssid,
+      wifi5Enc: (p['wifi5Enc']?.toString().isNotEmpty ?? false) ? p['wifi5Enc'].toString() : cur.wifi5Enc,
+      firewallOn: p.containsKey('firewallOn') ? p['firewallOn'] == true : cur.firewallOn,
+      firewallLevel: (p['firewallLevel']?.toString().isNotEmpty ?? false)
+          ? p['firewallLevel'].toString()
+          : cur.firewallLevel,
+      antiHackingOn: p.containsKey('antiHackingOn') ? p['antiHackingOn'] == true : cur.antiHackingOn,
+      wpsEnabled: p.containsKey('wpsEnabled') ? p['wpsEnabled'] == true : cur.wpsEnabled,
+      clients: clients,
+      capturedAt: _formatNow(),
+    );
+
+    if (mounted) {
+      setState(() => _liveSnapshot = updated);
+    }
+    await StorageService.saveLastSnapshot(updated);
+  }
+
+  Future<void> _upsertRouter(SavedRouter r) async {
+    final list = List<SavedRouter>.from(_savedRouters);
+    final idx = list.indexWhere((x) => x.id == r.id || x.ip == r.ip);
+    if (idx >= 0) {
+      list[idx] = r;
+    } else {
+      list.insert(0, r);
+    }
+    await StorageService.saveRouters(list);
+    if (mounted) setState(() => _savedRouters = list);
+  }
+
+  Future<void> _markMacKnown(String mac) async {
+    final updated = Set<String>.from(_knownMacs)..add(mac.toUpperCase());
+    await StorageService.saveKnownMacs(updated);
+    if (mounted) setState(() => _knownMacs = updated);
   }
 
   Future<void> _checkUpdates({required bool autoDownload}) async {
@@ -398,20 +497,59 @@ class _MainShellState extends State<MainShell> {
             child: IndexedStack(
               index: _tabIndex,
               children: [
+                RouterDashboardTab(
+                  snapshot: _liveSnapshot,
+                  savedRouters: _savedRouters,
+                  knownMacs: _knownMacs,
+                  onUpsertRouter: _upsertRouter,
+                  onMarkKnown: _markMacKnown,
+                  onOpenBrowser: (ip, {String? autoUser, String? autoPass, bool autoSubmit = false}) {
+                    setState(() => _tabIndex = 2);
+                    _browserCtrl.openIpCallback?.call(
+                      ip,
+                      autoUser: autoUser,
+                      autoPass: autoPass,
+                      autoSubmit: autoSubmit,
+                    );
+                  },
+                  onSyncFromRouter: () async {
+                    if (_browserCtrl.syncAllCallback != null) {
+                      await _browserCtrl.syncAllCallback!.call();
+                    }
+                  },
+                  onJumpToDevicesTab: () => setState(() => _tabIndex = 3),
+                  onJumpToControlTab: () => setState(() => _tabIndex = 1),
+                  updateAvailable: _updateAvailable,
+                  downloadingUpdate: _downloading,
+                  downloadPct: _downloadPct,
+                  updateReadyToInstall: _readyApkPath.isNotEmpty,
+                  onUpdateTap: _handleUpdateAction,
+                ),
+                WifiControlTab(
+                  snapshot: _liveSnapshot,
+                  onRunRouterAction: (action, payload) {
+                    setState(() => _tabIndex = 2);
+                    Future<void>.delayed(const Duration(milliseconds: 350), () {
+                      _browserCtrl.runActionCallback?.call(action, payload);
+                    });
+                  },
+                ),
                 RouterBrowserTab(
                   controller: _browserCtrl,
                   savedRouters: _savedRouters,
                   initialIp: _initialIp,
+                  onMonitorData: _mergeMonitorData,
+                  onJumpToDashboard: () => setState(() => _tabIndex = 0),
                 ),
                 NetworkDevicesTab(
-                  onJumpToRouter: () => setState(() => _tabIndex = 0),
+                  onJumpToRouter: () => setState(() => _tabIndex = 2),
                 ),
                 SpeedQosTab(
-                  onOpenRouterForQos: () => setState(() => _tabIndex = 0),
+                  onOpenRouterForQos: () => setState(() => _tabIndex = 2),
                 ),
                 OtgSaudiTab(
                   onOpenIpInBrowser: (ip) {
-                    setState(() => _tabIndex = 0);
+                    setState(() => _tabIndex = 2);
                     _browserCtrl.openIpCallback?.call(ip);
                   },
                 ),
@@ -422,11 +560,12 @@ class _MainShellState extends State<MainShell> {
                     setState(() => _savedRouters = updated);
                   },
                   onOpenRouter: (r) {
-                    setState(() => _tabIndex = 0);
+                    setState(() => _tabIndex = 2);
                     _browserCtrl.openIpCallback?.call(
                       r.ip,
                       autoUser: r.adminUser,
                       autoPass: r.adminPass,
+                      autoSubmit: r.adminPass.isNotEmpty,
                     );
                   },
                 ),
@@ -449,19 +588,69 @@ class _MainShellState extends State<MainShell> {
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: Colors.white,
-        indicatorColor: const Color(0xFFE0F2FE),
-        selectedIndex: _tabIndex,
-        onDestinationSelected: (i) => setState(() => _tabIndex = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.router_outlined), selectedIcon: Icon(Icons.router, color: Color(0xFF0284C7)), label: 'الراوتر'),
-          NavigationDestination(icon: Icon(Icons.devices_outlined), selectedIcon: Icon(Icons.devices, color: Color(0xFF0284C7)), label: 'المتصلين'),
-          NavigationDestination(icon: Icon(Icons.speed_outlined), selectedIcon: Icon(Icons.speed, color: Color(0xFF0284C7)), label: 'السرعة'),
-          NavigationDestination(icon: Icon(Icons.usb_outlined), selectedIcon: Icon(Icons.usb, color: Color(0xFF0284C7)), label: 'OTG'),
-          NavigationDestination(icon: Icon(Icons.qr_code_scanner), selectedIcon: Icon(Icons.qr_code_scanner, color: Color(0xFF0284C7)), label: 'الخزنة'),
-          NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront, color: Color(0xFFD97706)), label: 'التجار و100'),
-        ],
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 62,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Row(
+                children: [
+                  _navItem(0, Icons.dashboard_outlined, Icons.dashboard, 'المراقبة', const Color(0xFF0284C7)),
+                  _navItem(1, Icons.tune_outlined, Icons.tune, 'التحكم', const Color(0xFF10B981)),
+                  _navItem(2, Icons.router_outlined, Icons.router, 'الراوتر', const Color(0xFF0284C7)),
+                  _navItem(3, Icons.devices_outlined, Icons.devices, 'المتصلين', const Color(0xFF0284C7)),
+                  _navItem(4, Icons.speed_outlined, Icons.speed, 'السرعة', const Color(0xFF0284C7)),
+                  _navItem(5, Icons.usb_outlined, Icons.usb, 'OTG', const Color(0xFF0284C7)),
+                  _navItem(6, Icons.qr_code_scanner, Icons.qr_code_scanner, 'الخزنة', const Color(0xFF0284C7)),
+                  _navItem(7, Icons.storefront_outlined, Icons.storefront, 'التجار', const Color(0xFFD97706)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _navItem(int index, IconData icon, IconData selectedIcon, String label, Color activeColor) {
+    final selected = _tabIndex == index;
+    return InkWell(
+      onTap: () => setState(() => _tabIndex = index),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 56),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+        decoration: BoxDecoration(
+          color: selected ? activeColor.withValues(alpha: 0.12) : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              selected ? selectedIcon : icon,
+              color: selected ? activeColor : const Color(0xFF64748B),
+              size: 21,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                color: selected ? activeColor : const Color(0xFF475569),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

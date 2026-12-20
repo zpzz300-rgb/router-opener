@@ -1,9 +1,9 @@
 {
-  "versionName": "3.0.0",
-  "versionCode": 3,
-  "apkUrl": "https://github.com/zpzz300-rgb/router-opener/releases/download/v3.0.0/RouterOpener-v3.0.0.apk",
-  "tradersApkUrl": "https://github.com/zpzz300-rgb/router-opener/releases/download/v3.0.0/RouterOpener-Traders-v3.0.0.apk",
+  "versionName": "3.1.0",
+  "versionCode": 4,
+  "apkUrl": "https://github.com/zpzz300-rgb/router-opener/releases/download/v3.1.0/RouterOpener-v3.1.0.apk",
+  "tradersApkUrl": "https://github.com/zpzz300-rgb/router-opener/releases/download/v3.1.0/RouterOpener-Traders-v3.1.0.apk",
   "releaseUrl": "https://github.com/zpzz300-rgb/router-opener/releases/latest",
   "browserUrl": "https://zpzz300-rgb.github.io/router-opener/",
-  "notes": "Build: 3\nواجهة فاتحة حديثة، مراقب ومنبه قياس السرعة مع التحليل الذكي للسبب، دعم كابل OTG ورواتر السعودية وفحص الموديل والتحديث، والـ 100 تطوير (50 ميزة فعالة + 50 اقتراح)."
+  "notes": "Build: 4\nلوحة مراقبة حية للراوتر (DSL, SNR, Attenuation, CRC/FEC, الأجهزة)، إدارة أكثر من شبكة واي فاي وإخفاء/إظهار، القائمة البيضاء وكشف MAC العشوائي، تحديد السرعات لكل شبكة/جهاز، توافق شاشة Galaxy Z Fold 6، ودائرة التحديث الحمراء."
 }
