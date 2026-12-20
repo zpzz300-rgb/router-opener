@@ -491,7 +491,7 @@ class _MainShellState extends State<MainShell> {
             onSelected: (i) => setState(() => _tabIndex = i),
             itemBuilder: (ctx) => const [
               PopupMenuItem(
-                value: 8,
+                value: 3,
                 child: Row(
                   children: [
                     Icon(Icons.confirmation_number, color: Color(0xFF10B981)),
@@ -512,7 +512,7 @@ class _MainShellState extends State<MainShell> {
               ),
               PopupMenuDivider(),
               PopupMenuItem(
-                value: 4,
+                value: 5,
                 child: Row(
                   children: [
                     Icon(Icons.devices, color: Color(0xFF0284C7)),
@@ -522,7 +522,7 @@ class _MainShellState extends State<MainShell> {
                 ),
               ),
               PopupMenuItem(
-                value: 5,
+                value: 6,
                 child: Row(
                   children: [
                     Icon(Icons.qr_code_scanner, color: Color(0xFF10B981)),
@@ -532,7 +532,7 @@ class _MainShellState extends State<MainShell> {
                 ),
               ),
               PopupMenuItem(
-                value: 6,
+                value: 7,
                 child: Row(
                   children: [
                     Icon(Icons.usb, color: Color(0xFF6366F1)),
@@ -542,7 +542,7 @@ class _MainShellState extends State<MainShell> {
                 ),
               ),
               PopupMenuItem(
-                value: 7,
+                value: 8,
                 child: Row(
                   children: [
                     Icon(Icons.storefront, color: Color(0xFFD97706)),
@@ -588,8 +588,9 @@ class _MainShellState extends State<MainShell> {
                       await _browserCtrl.syncAllCallback!.call();
                     }
                   },
-                  onJumpToDevicesTab: () => setState(() => _tabIndex = 4),
+                  onJumpToDevicesTab: () => setState(() => _tabIndex = 5),
                   onJumpToControlTab: () => setState(() => _tabIndex = 2),
+                  onJumpToMikrotikTab: () => setState(() => _tabIndex = 3),
                   updateAvailable: _updateAvailable,
                   downloadingUpdate: _downloading,
                   downloadPct: _downloadPct,
@@ -597,15 +598,22 @@ class _MainShellState extends State<MainShell> {
                   onUpdateTap: _handleUpdateAction,
                 ),
                 SpeedQosTab(
-                  onOpenRouterForQos: () => setState(() => _tabIndex = 3),
+                  onOpenRouterForQos: () => setState(() => _tabIndex = 4),
                 ),
                 WifiControlTab(
                   snapshot: _liveSnapshot,
                   onRunRouterAction: (action, payload) {
-                    setState(() => _tabIndex = 3);
+                    setState(() => _tabIndex = 4);
                     Future<void>.delayed(const Duration(milliseconds: 350), () {
                       _browserCtrl.runActionCallback?.call(action, payload);
                     });
+                  },
+                ),
+                MikrotikTab(
+                  initialSection: 0,
+                  onOpenWebFig: (ip) {
+                    setState(() => _tabIndex = 4);
+                    _browserCtrl.openIpCallback?.call(ip);
                   },
                 ),
                 RouterBrowserTab(
@@ -616,7 +624,7 @@ class _MainShellState extends State<MainShell> {
                   onJumpToDashboard: () => setState(() => _tabIndex = 0),
                 ),
                 NetworkDevicesTab(
-                  onJumpToRouter: () => setState(() => _tabIndex = 3),
+                  onJumpToRouter: () => setState(() => _tabIndex = 4),
                   snapshot: _liveSnapshot,
                 ),
                 VaultQrTab(
@@ -626,7 +634,7 @@ class _MainShellState extends State<MainShell> {
                     setState(() => _savedRouters = updated);
                   },
                   onOpenRouter: (r) {
-                    setState(() => _tabIndex = 3);
+                    setState(() => _tabIndex = 4);
                     _browserCtrl.openIpCallback?.call(
                       r.ip,
                       autoUser: r.adminUser,
@@ -637,7 +645,7 @@ class _MainShellState extends State<MainShell> {
                 ),
                 OtgSaudiTab(
                   onOpenIpInBrowser: (ip) {
-                    setState(() => _tabIndex = 3);
+                    setState(() => _tabIndex = 4);
                     _browserCtrl.openIpCallback?.call(ip);
                   },
                 ),
@@ -656,16 +664,9 @@ class _MainShellState extends State<MainShell> {
                   onShowAppShareQr: _showShareAndQrDialog,
                 ),
                 MikrotikTab(
-                  initialSection: 0,
-                  onOpenWebFig: (ip) {
-                    setState(() => _tabIndex = 3);
-                    _browserCtrl.openIpCallback?.call(ip);
-                  },
-                ),
-                MikrotikTab(
                   initialSection: 4,
                   onOpenWebFig: (ip) {
-                    setState(() => _tabIndex = 3);
+                    setState(() => _tabIndex = 4);
                     _browserCtrl.openIpCallback?.call(ip);
                   },
                 ),
@@ -677,7 +678,7 @@ class _MainShellState extends State<MainShell> {
       bottomNavigationBar: NavigationBar(
         backgroundColor: Colors.white,
         indicatorColor: const Color(0xFFE0F2FE),
-        selectedIndex: _tabIndex < 4 ? _tabIndex : 0,
+        selectedIndex: _tabIndex < 5 ? _tabIndex : 0,
         onDestinationSelected: (i) => setState(() => _tabIndex = i),
         destinations: const [
           NavigationDestination(
@@ -694,6 +695,11 @@ class _MainShellState extends State<MainShell> {
             icon: Icon(Icons.tune_outlined),
             selectedIcon: Icon(Icons.tune, color: Color(0xFF10B981)),
             label: 'التحكم',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.confirmation_number_outlined),
+            selectedIcon: Icon(Icons.confirmation_number, color: Color(0xFF10B981)),
+            label: 'مايكروتيك',
           ),
           NavigationDestination(
             icon: Icon(Icons.router_outlined),

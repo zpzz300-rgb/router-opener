@@ -1,9 +1,9 @@
 {
-  "versionName": "3.3.0",
-  "versionCode": 6,
-  "apkUrl": "https://github.com/zpzz300-rgb/router-opener/releases/download/v3.3.0/RouterOpener-v3.3.0.apk",
-  "tradersApkUrl": "https://github.com/zpzz300-rgb/router-opener/releases/download/v3.3.0/RouterOpener-Traders-v3.3.0.apk",
+  "versionName": "3.3.1",
+  "versionCode": 7,
+  "apkUrl": "https://github.com/zpzz300-rgb/router-opener/releases/download/v3.3.1/RouterOpener-v3.3.1.apk",
+  "tradersApkUrl": "https://github.com/zpzz300-rgb/router-opener/releases/download/v3.3.1/RouterOpener-Traders-v3.3.1.apk",
   "releaseUrl": "https://github.com/zpzz300-rgb/router-opener/releases/latest",
   "browserUrl": "https://zpzz300-rgb.github.io/router-opener/",
-  "notes": "Build: 6\nإضافة تحكم المايكروتيك الكامل (REST API v7)، مولد كروت استخدام النت بالباركود QR وتصدير .rsc، 50 فكرة للمايكروتيك، قائمة منبثقة احترافية للأدوات، واكتشاف أسماء الأجهزة الحقيقية من الراوتر وقاعدة MAC موسعة."
+  "notes": "Build: 7\nإظهار تبويب «مايكروتيك» مباشرة في الشريط السفلي وفي الشاشة الرئيسية مع مولد كروت النت والقائمة المنبثقة."
 }

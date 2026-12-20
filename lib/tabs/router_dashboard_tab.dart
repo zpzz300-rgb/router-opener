@@ -14,6 +14,7 @@ class RouterDashboardTab extends StatefulWidget {
   final Future<void> Function() onSyncFromRouter;
   final VoidCallback onJumpToDevicesTab;
   final VoidCallback? onJumpToControlTab;
+  final VoidCallback? onJumpToMikrotikTab;
   final bool updateAvailable;
   final bool downloadingUpdate;
   final int downloadPct;
@@ -31,6 +32,7 @@ class RouterDashboardTab extends StatefulWidget {
     required this.onSyncFromRouter,
     required this.onJumpToDevicesTab,
     this.onJumpToControlTab,
+    this.onJumpToMikrotikTab,
     this.updateAvailable = false,
     this.downloadingUpdate = false,
     this.downloadPct = 0,
@@ -405,6 +407,26 @@ class _RouterDashboardTabState extends State<RouterDashboardTab> {
                 ),
               ),
             ),
+          if (widget.onJumpToMikrotikTab != null) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: widget.onJumpToMikrotikTab,
+                icon: const Icon(Icons.confirmation_number, size: 18, color: Color(0xFF10B981)),
+                label: const Text(
+                  'المايكروتيك وكروت استخدام النت (Hotspot • 50 فكرة)',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF065F46)),
+                ),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: const Color(0xFFECFDF5),
+                  side: const BorderSide(color: Color(0xFFA7F3D0)),
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           if (!hasSnap)
             Card(
