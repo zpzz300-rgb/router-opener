@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../models/router_models.dart';
 import '../services/native_bridge.dart';
@@ -17,10 +18,13 @@ class _SpeedQosTabState extends State<SpeedQosTab> {
   bool _testingNow = false;
   bool _scheduleActive = false;
   double _liveMbps = 0;
+  double _lastDownloadMbps = 0;
+  double _lastUploadMbps = 0;
   int _livePing = 0;
-  String _status = 'جاهز — يمكنك القياس الفوري أو ضبط المنبه للقياس التلقائي';
+  String _phase = 'جاهز للقياس';
+  String _status = 'اضغط «ابدأ القياس» لمعرفة سرعتك الحقيقية';
 
-  String _intervalMode = '60'; // '30', '60', '300', 'random'
+  String _intervalMode = '60';
   int _targetCount = 5;
   int _remainingCount = 0;
   int _countdownSec = 0;
@@ -28,13 +32,152 @@ class _SpeedQosTabState extends State<SpeedQosTab> {
 
   final List<SpeedTestRecord> _records = [];
 
-  double _totalLineMbps = 30;
-  int _usersCount = 5;
+  double _totalLineMbps = 40;
+  int _usersCount = 4;
 
   @override
   void dispose() {
     _countdownTimer?.cancel();
     super.dispose();
+  }
+
+  /// Measures TCP connect latency using 3 samples and returns the median (ms).
+  Future<int> _measureAccuratePing() async {
+    final samples = <int>[];
+    for (int i = 0; i < 3; i++) {
+      try {
+        final sw = Stopwatch()..start();
+        final s = await Socket.connect('1.1.1.1', 443, timeout: const Duration(seconds: 3));
+        sw.stop();
+        await s.close();
+        samples.add(sw.elapsedMilliseconds);
+      } catch (_) {}
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+    }
+    if (samples.isEmpty) return 0;
+    samples.sort();
+    return samples[samples.length ~/ 2];
+  }
+
+  /// Measures real download speed using 4 parallel streams, ignoring TTFB and
+  /// TCP slow-start warmup so results closely match Fast.com / Speedtest.
+  Future<double> _measureAccurateDownload() async {
+    const int streams = 4;
+    const int bytesPerStream = 10 * 1000 * 1000; // 10 MB per stream
+    const int maxDurationMs = 5500;
+    const int warmupMs = 500;
+
+    final clients = <HttpClient>[];
+    final swTotal = Stopwatch();
+    int totalBytes = 0;
+    int warmupBytes = 0;
+    bool warmupCaptured = false;
+    bool stopRequested = false;
+
+    final uiTimer = Timer.periodic(const Duration(milliseconds: 160), (_) {
+      if (!swTotal.isRunning || !mounted) return;
+      final elapsedMs = swTotal.elapsedMilliseconds;
+      if (elapsedMs >= maxDurationMs) {
+        stopRequested = true;
+      }
+      if (elapsedMs > warmupMs && warmupCaptured) {
+        final measuredBytes = totalBytes - warmupBytes;
+        final measuredSec = (elapsedMs - warmupMs) / 1000.0;
+        if (measuredSec > 0.15) {
+          final speed = (measuredBytes * 8) / (measuredSec * 1000000.0);
+          setState(() => _liveMbps = speed);
+        }
+      } else if (elapsedMs > 200) {
+        final speed = (totalBytes * 8) / ((elapsedMs / 1000.0) * 1000000.0);
+        setState(() => _liveMbps = speed);
+      }
+    });
+
+    try {
+      Future<void> runStream(int id) async {
+        final client = HttpClient()
+          ..connectionTimeout = const Duration(seconds: 6)
+          ..idleTimeout = const Duration(seconds: 5);
+        clients.add(client);
+        try {
+          final url = 'https://speed.cloudflare.com/__down?bytes=$bytesPerStream&r=${DateTime.now().microsecondsSinceEpoch}_$id';
+          final req = await client.getUrl(Uri.parse(url));
+          req.headers.set('Cache-Control', 'no-cache');
+          final resp = await req.close();
+          if (resp.statusCode != 200) return;
+
+          await for (final chunk in resp) {
+            if (stopRequested) break;
+            if (!swTotal.isRunning) {
+              // Start timer ONLY on first actual payload byte (excludes DNS/TCP/TLS/TTFB!)
+              swTotal.start();
+            }
+            totalBytes += chunk.length;
+            final el = swTotal.elapsedMilliseconds;
+            if (!warmupCaptured && el >= warmupMs) {
+              warmupBytes = totalBytes;
+              warmupCaptured = true;
+            }
+            if (el >= maxDurationMs) {
+              stopRequested = true;
+              break;
+            }
+          }
+        } catch (_) {
+        } finally {
+          client.close(force: true);
+        }
+      }
+
+      await Future.wait(List.generate(streams, runStream));
+    } finally {
+      uiTimer.cancel();
+      for (final c in clients) {
+        try {
+          c.close(force: true);
+        } catch (_) {}
+      }
+      swTotal.stop();
+    }
+
+    if (totalBytes <= 0 || swTotal.elapsedMilliseconds <= 0) return 0;
+
+    if (warmupCaptured && swTotal.elapsedMilliseconds > warmupMs + 300) {
+      final measuredBytes = totalBytes - warmupBytes;
+      final measuredSec = (swTotal.elapsedMilliseconds - warmupMs) / 1000.0;
+      if (measuredBytes > 0 && measuredSec > 0.1) {
+        return (measuredBytes * 8) / (measuredSec * 1000000.0);
+      }
+    }
+    return (totalBytes * 8) / ((swTotal.elapsedMilliseconds / 1000.0) * 1000000.0);
+  }
+
+  /// Measures approximate upload speed with a 1.5 MB POST to Cloudflare.
+  Future<double> _measureAccurateUpload() async {
+    const int uploadSize = 1500 * 1000;
+    final payload = Uint8List(uploadSize);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final req = await client.postUrl(Uri.parse('https://speed.cloudflare.com/__up'));
+      req.headers.set('Content-Type', 'application/octet-stream');
+      req.contentLength = uploadSize;
+      final sw = Stopwatch()..start();
+      const int chunkSize = 65536;
+      for (int offset = 0; offset < uploadSize; offset += chunkSize) {
+        final end = min(offset + chunkSize, uploadSize);
+        req.add(payload.sublist(offset, end));
+        await req.flush();
+      }
+      final resp = await req.close();
+      await resp.drain<void>();
+      sw.stop();
+      final sec = (sw.elapsedMilliseconds / 1000.0).clamp(0.15, 60.0);
+      return (uploadSize * 8) / (sec * 1000000.0);
+    } catch (_) {
+      return 0;
+    } finally {
+      client.close(force: true);
+    }
   }
 
   Future<void> _measureOnce() async {
@@ -43,7 +186,8 @@ class _SpeedQosTabState extends State<SpeedQosTab> {
       _testingNow = true;
       _liveMbps = 0;
       _livePing = 0;
-      _status = 'جاري فحص المتصلين بالشبكة وقياس السرعة...';
+      _phase = 'جاري قياس البينج...';
+      _status = 'بنقيس زمن الاستجابة (3 قراءات)...';
     });
 
     int devicesCount = 1;
@@ -53,40 +197,28 @@ class _SpeedQosTabState extends State<SpeedQosTab> {
       devicesCount = devs.isNotEmpty ? devs.length : 1;
     } catch (_) {}
 
-    bool ok = false;
-    int ping = 0;
-    double mbps = 0;
-
-    try {
-      final swPing = Stopwatch()..start();
-      final sock = await Socket.connect('1.1.1.1', 443, timeout: const Duration(seconds: 4));
-      swPing.stop();
-      await sock.close();
-      ping = swPing.elapsedMilliseconds;
-
-      if (mounted) setState(() => _livePing = ping);
-
-      final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
-      final req = await client.getUrl(Uri.parse('https://speed.cloudflare.com/__down?bytes=2500000'));
-      final swDown = Stopwatch()..start();
-      final resp = await req.close();
-      int totalBytes = 0;
-      await for (final chunk in resp) {
-        totalBytes += chunk.length;
-        final secs = swDown.elapsedMilliseconds / 1000.0;
-        if (secs > 0.2 && mounted) {
-          setState(() => _liveMbps = (totalBytes * 8) / (secs * 1000000));
-        }
-      }
-      swDown.stop();
-      client.close();
-      final secs = (swDown.elapsedMilliseconds / 1000.0).clamp(0.1, 60.0);
-      mbps = (totalBytes * 8) / (secs * 1000000);
-      ok = true;
-    } catch (_) {
-      ok = false;
+    final ping = await _measureAccuratePing();
+    if (mounted) {
+      setState(() {
+        _livePing = ping;
+        _phase = 'جاري قياس التحميل (4 مسارات)...';
+        _status = 'بنقيس سرعة التحميل الحقيقية بدقة...';
+      });
     }
 
+    final downMbps = await _measureAccurateDownload();
+    double upMbps = 0;
+    if (downMbps > 0 && mounted) {
+      setState(() {
+        _lastDownloadMbps = downMbps;
+        _liveMbps = downMbps;
+        _phase = 'جاري قياس الرفع...';
+        _status = 'التحميل ${downMbps.toStringAsFixed(1)} Mbps — بنقيس الرفع...';
+      });
+      upMbps = await _measureAccurateUpload();
+    }
+
+    final ok = downMbps > 0;
     final now = DateTime.now();
     final timeLabel =
         '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}';
@@ -94,21 +226,24 @@ class _SpeedQosTabState extends State<SpeedQosTab> {
     if (mounted) {
       setState(() {
         _testingNow = false;
-        _liveMbps = mbps;
+        _liveMbps = downMbps;
+        _lastDownloadMbps = downMbps;
+        _lastUploadMbps = upMbps;
         _livePing = ping;
+        _phase = ok ? 'اكتمل القياس ✓' : 'تعذر الاتصال';
         _records.insert(
           0,
           SpeedTestRecord(
             timeLabel: timeLabel,
             connected: ok,
-            downloadMbps: mbps,
+            downloadMbps: downMbps,
             pingMs: ping,
             connectedDevices: devicesCount,
           ),
         );
         _status = ok
-            ? 'القياس تم ($timeLabel): ${mbps.toStringAsFixed(1)} ميجا • متصلين: $devicesCount'
-            : 'انقطاع أو ضعف شديد بالإنترنت ($timeLabel)';
+            ? 'تحميل ${downMbps.toStringAsFixed(1)} • رفع ${upMbps.toStringAsFixed(1)} Mbps • بينج ${ping}ms'
+            : 'تأكد من الاتصال بالإنترنت وحاول مرة أخرى';
       });
     }
   }
@@ -129,7 +264,7 @@ class _SpeedQosTabState extends State<SpeedQosTab> {
         setState(() {
           _scheduleActive = false;
           _countdownSec = 0;
-          _status = 'اكتملت القياسات المجدولة (${_records.length}) — راجع الجدول والتحليل بالأسفل ✅';
+          _status = 'اكتملت القياسات (${_records.length}) ✅';
         });
       }
       return;
@@ -150,13 +285,13 @@ class _SpeedQosTabState extends State<SpeedQosTab> {
     }
 
     final int waitSec = _intervalMode == 'random'
-        ? (20 + Random().nextInt(220))
+        ? (20 + Random().nextInt(160))
         : (int.tryParse(_intervalMode) ?? 60);
 
     if (mounted) {
       setState(() {
         _countdownSec = waitSec;
-        _status = 'القياس القادم خلال $_countdownSec ثانية (متبقي $_remainingCount)...';
+        _status = 'القياس القادم خلال $_countdownSec ث (متبقي $_remainingCount)';
       });
     }
 
@@ -172,7 +307,7 @@ class _SpeedQosTabState extends State<SpeedQosTab> {
       } else {
         setState(() {
           _countdownSec--;
-          _status = 'القياس القادم خلال $_countdownSec ثانية (متبقي $_remainingCount)...';
+          _status = 'القياس القادم خلال $_countdownSec ث (متبقي $_remainingCount)';
         });
       }
     });
@@ -189,348 +324,259 @@ class _SpeedQosTabState extends State<SpeedQosTab> {
     }
   }
 
-  _SmartVerdict _buildSmartVerdict() {
-    if (_records.isEmpty) {
-      return _SmartVerdict(
-        title: 'بانتظار القياس',
-        body: 'اضغط "قياس الآن" أو شغل المنبه 5 مرات ليظهر لك التحليل الذكي للسبب.',
-        bg: const Color(0xFFF1F5F9),
-        border: const Color(0xFFCBD5E1),
-        text: const Color(0xFF334155),
-      );
+  String _quickVerdict() {
+    if (_records.isEmpty) return 'اضغط «ابدأ القياس» لمعرفة حالة سرعتك الحقيقية.';
+    final r = _records.first;
+    if (!r.connected) return 'الإنترنت مفصول حالياً — راجع لمبة DSL/Internet.';
+    if (r.downloadMbps >= 30) return 'سرعتك ممتازة جداً ومستقرة (${r.downloadMbps.toStringAsFixed(1)} Mbps).';
+    if (r.downloadMbps >= 15) return 'سرعتك جيدة (${r.downloadMbps.toStringAsFixed(1)} Mbps).';
+    if (r.connectedDevices >= 5) {
+      return 'السرعة قليلة (${r.downloadMbps.toStringAsFixed(1)} Mbps) وبسبب ضغط ${r.connectedDevices} أجهزة.';
     }
-
-    final connectedRuns = _records.where((r) => r.connected).toList();
-    if (connectedRuns.isEmpty) {
-      return _SmartVerdict(
-        title: 'الإنترنت مفصول تماماً!',
-        body: 'جميع المحاولات فشلت في الوصول للإنترنت — راجع لمبة DSL/Internet في الراوتر أو تواصل مع خدمة العملاء.',
-        bg: const Color(0xFFFEF2F2),
-        border: const Color(0xFFFECACA),
-        text: const Color(0xFF991B1B),
-      );
-    }
-
-    final avgMbps = connectedRuns.map((e) => e.downloadMbps).reduce((a, b) => a + b) / connectedRuns.length;
-    final avgPing = (connectedRuns.map((e) => e.pingMs).reduce((a, b) => a + b) / connectedRuns.length).round();
-    final maxDevices = _records.map((e) => e.connectedDevices).reduce(max);
-    final disconnects = _records.length - connectedRuns.length;
-
-    if (disconnects > 0) {
-      return _SmartVerdict(
-        title: 'تقطيع متكرر في الاتصال ($disconnects من ${_records.length} مرات)',
-        body: 'النت بيفصل ويجي (المتوسط ${avgMbps.toStringAsFixed(1)} ميجا). السبب غالباً مشكلة في سلك التليفون الأرضي (لحام/سبليتر) أو ضعف إشارة الراوتر — اطلب فني من الشركة لمراجعة الخط.',
-        bg: const Color(0xFFFFFBEB),
-        border: const Color(0xFFFDE68A),
-        text: const Color(0xFF92400E),
-      );
-    }
-
-    if (avgMbps < 8.0 && maxDevices >= 5) {
-      return _SmartVerdict(
-        title: 'السبب: ضغط المتصلين على الشبكة ($maxDevices أجهزة)',
-        body: 'متوسط السرعة منخفض (${avgMbps.toStringAsFixed(1)} ميجا)، لكن عندك $maxDevices أجهزة شغالة على الواي فاي في نفس الوقت! السبب زحمة الاستهلاك على الراوتر — ادخل تبويب "المتصلين" واحظر الغرباء أو قلل السرعة العامة.',
-        bg: const Color(0xFFFFFBEB),
-        border: const Color(0xFFFDE68A),
-        text: const Color(0xFF92400E),
-      );
-    }
-
-    if (avgMbps < 8.0 && maxDevices <= 3) {
-      return _SmartVerdict(
-        title: 'السبب: ضعف سرعة الخط أو تقييد من الشركة!',
-        body: 'الشبكة عليها $maxDevices أجهزة فقط ومع ذلك السرعة ضعيفة (${avgMbps.toStringAsFixed(1)} ميجا، بينج ${avgPing}ms). مفيش ضغط متصلين؛ أنصحك تكلم خدمة العملاء لرفع السرعة ومراجعة جودة الخط (SNR).',
-        bg: const Color(0xFFFEF2F2),
-        border: const Color(0xFFFECACA),
-        text: const Color(0xFF991B1B),
-      );
-    }
-
-    if (avgPing > 90) {
-      return _SmartVerdict(
-        title: 'السرعة جيدة (${avgMbps.toStringAsFixed(1)} ميجا) لكن البينج عالي (${avgPing}ms)',
-        body: 'أداء التصفح والفيديو جيد، لكن استجابة الألعاب بطيئة. جرّب تغيير قناة الواي فاي أو تقليل تحميل الخلفية.',
-        bg: const Color(0xFFEFF6FF),
-        border: const Color(0xFFBFDBFE),
-        text: const Color(0xFF1E40AF),
-      );
-    }
-
-    return _SmartVerdict(
-      title: 'الإنترنت ممتاز ومستقر ✅',
-      body: 'متوسط السرعة ${avgMbps.toStringAsFixed(1)} Mbps والبينج ${avgPing}ms مع $maxDevices أجهزة على الشبكة — الخط شغال بكفاءة ولا تحتاج لرفع السرعة حالياً.',
-      bg: const Color(0xFFECFDF5),
-      border: const Color(0xFFA7F3D0),
-      text: const Color(0xFF065F46),
-    );
+    return 'السرعة ضعيفة (${r.downloadMbps.toStringAsFixed(1)} Mbps) رغم قلة الأجهزة — راجع الخط أو الدعم.';
   }
 
   @override
   Widget build(BuildContext context) {
-    final verdict = _buildSmartVerdict();
-    final perUserMbps = _totalLineMbps / _usersCount;
+    final perUserMbps = _usersCount > 0 ? (_totalLineMbps / _usersCount) : _totalLineMbps;
     final perUserKbps = (perUserMbps * 1024).round();
-    final hourlyGb = (perUserMbps * 3600 / 8 / 1024).toStringAsFixed(2);
 
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       children: [
-        Card(
-          elevation: 0,
-          color: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: Color(0xFFE2E8F0)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('⚡ قياس السرعة والمنبه التلقائي الذكي',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(child: _metricCard('السرعة الحالية', '${_liveMbps.toStringAsFixed(1)} Mbps', Icons.download, const Color(0xFF0284C7))),
-                    const SizedBox(width: 8),
-                    Expanded(child: _metricCard('البينج', '$_livePing ms', Icons.speed, const Color(0xFF10B981))),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _intervalMode,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          labelText: 'الفاصل الزمني',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        items: const [
-                          DropdownMenuItem(value: '30', child: Text('كل 30 ثانية')),
-                          DropdownMenuItem(value: '60', child: Text('كل دقيقة')),
-                          DropdownMenuItem(value: '300', child: Text('كل 5 دقائق')),
-                          DropdownMenuItem(value: '900', child: Text('كل 15 دقيقة')),
-                          DropdownMenuItem(value: 'random', child: Text('عشوائي خلال الساعة')),
-                        ],
-                        onChanged: _scheduleActive ? null : (v) => setState(() => _intervalMode = v ?? '60'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: DropdownButtonFormField<int>(
-                        initialValue: _targetCount,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          labelText: 'عدد القياسات',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        items: const [
-                          DropdownMenuItem(value: 3, child: Text('3 مرات')),
-                          DropdownMenuItem(value: 5, child: Text('5 مرات')),
-                          DropdownMenuItem(value: 10, child: Text('10 مرات')),
-                          DropdownMenuItem(value: 20, child: Text('20 مرة')),
-                        ],
-                        onChanged: _scheduleActive ? null : (v) => setState(() => _targetCount = v ?? 5),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(_status, style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: _testingNow ? null : _measureOnce,
-                        icon: const Icon(Icons.bolt, size: 18),
-                        label: const Text('قياس مرة الآن'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0284C7),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: _scheduleActive ? _stopSchedule : _startScheduledMonitor,
-                        icon: Icon(_scheduleActive ? Icons.stop : Icons.alarm_on, size: 18),
-                        label: Text(_scheduleActive ? 'إيقاف المنبه' : 'تشغيل المنبه ($_targetCount)'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _scheduleActive ? const Color(0xFFEF4444) : const Color(0xFF10B981),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
+        // Big clean Speedometer card
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
           decoration: BoxDecoration(
-            color: verdict.bg,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: verdict.border),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('🧠 ${verdict.title}', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: verdict.text)),
-              const SizedBox(height: 4),
-              Text(verdict.body, style: TextStyle(fontSize: 13, color: verdict.text, height: 1.5)),
+              Text(
+                _phase,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: _testingNow ? const Color(0xFF0284C7) : const Color(0xFF64748B),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _liveMbps.toStringAsFixed(1),
+                style: const TextStyle(
+                  fontSize: 60,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                  height: 1.0,
+                ),
+              ),
+              const Text(
+                'Mbps',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0284C7)),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  _miniStat('تحميل', '${_lastDownloadMbps.toStringAsFixed(1)} M', const Color(0xFF0284C7), Icons.download),
+                  _miniStat('رفع', '${_lastUploadMbps.toStringAsFixed(1)} M', const Color(0xFF10B981), Icons.upload),
+                  _miniStat('بينج', _livePing > 0 ? '$_livePing ms' : '--', const Color(0xFFF59E0B), Icons.network_ping),
+                ],
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton.icon(
+                  onPressed: _testingNow ? null : _measureOnce,
+                  icon: _testingNow
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                        )
+                      : const Icon(Icons.speed, size: 22),
+                  label: Text(
+                    _testingNow ? 'جاري القياس...' : 'ابدأ القياس الآن',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0284C7),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _status,
+                style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                textAlign: TextAlign.center,
+              ),
             ],
           ),
         ),
-        if (_records.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Card(
-            elevation: 0,
-            color: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Text('📊 الجدول النهائي لنتائج القياس', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                      const Spacer(),
-                      TextButton(
-                        onPressed: () => setState(() => _records.clear()),
-                        child: const Text('مسح'),
-                      ),
-                    ],
-                  ),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: DataTable(
-                      columnSpacing: 16,
-                      headingRowHeight: 36,
-                      dataRowMinHeight: 34,
-                      dataRowMaxHeight: 40,
-                      columns: const [
-                        DataColumn(label: Text('الساعة')),
-                        DataColumn(label: Text('الحالة')),
-                        DataColumn(label: Text('التحميل')),
-                        DataColumn(label: Text('البينج')),
-                        DataColumn(label: Text('المتصلين')),
-                      ],
-                      rows: _records.map((r) {
-                        return DataRow(cells: [
-                          DataCell(Text(r.timeLabel, style: const TextStyle(fontSize: 12))),
-                          DataCell(Text(r.connected ? 'متصل ✅' : 'مفصول ❌', style: const TextStyle(fontSize: 12))),
-                          DataCell(Text('${r.downloadMbps.toStringAsFixed(1)} M', style: const TextStyle(fontWeight: FontWeight.bold))),
-                          DataCell(Text('${r.pingMs} ms')),
-                          DataCell(Text('${r.connectedDevices} أجهزة')),
-                        ]);
-                      }).toList(),
-                    ),
-                  ),
-                ],
+        const SizedBox(height: 12),
+
+        // Clear one-line verdict
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF0F9FF),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFBAE6FD)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.insights, color: Color(0xFF0284C7)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _quickVerdict(),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0C4A6E)),
+                ),
               ),
-            ),
+            ],
           ),
+        ),
+        const SizedBox(height: 12),
+
+        // Recent results table
+        if (_records.isNotEmpty) ...[
+          const Text('آخر القياسات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+          const SizedBox(height: 6),
+          ..._records.take(6).map((r) => Card(
+                elevation: 0,
+                color: Colors.white,
+                margin: const EdgeInsets.only(bottom: 6),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: const BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(
+                    r.connected ? Icons.check_circle : Icons.error,
+                    color: r.connected ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                  ),
+                  title: Text(
+                    r.connected ? '${r.downloadMbps.toStringAsFixed(1)} Mbps' : 'منقطع',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                  subtitle: Text('الوقت: ${r.timeLabel} • متصلين: ${r.connectedDevices}'),
+                  trailing: Text('${r.pingMs} ms', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF64748B))),
+                ),
+              )),
+          const SizedBox(height: 8),
         ],
-        const SizedBox(height: 10),
-        Card(
-          elevation: 0,
-          color: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: Color(0xFFE2E8F0)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+
+        // Collapsible advanced tools (keeps screen clean!)
+        ExpansionTile(
+          title: const Text('جدولة قياس تلقائي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+          backgroundColor: Colors.white,
+          collapsedBackgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Color(0xFFE2E8F0))),
+          collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Color(0xFFE2E8F0))),
+          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          children: [
+            Row(
               children: [
-                const Text('🎛️ حاسبة ضبط وتحديد السرعة (QoS)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 6),
-                Text('إجمالي سرعة الخط: ${_totalLineMbps.round()} ميجا'),
-                Slider(
-                  value: _totalLineMbps,
-                  min: 5,
-                  max: 100,
-                  divisions: 19,
-                  onChanged: (v) => setState(() => _totalLineMbps = v),
-                ),
-                Text('عدد الأجهزة: $_usersCount'),
-                Slider(
-                  value: _usersCount.toDouble(),
-                  min: 1,
-                  max: 25,
-                  divisions: 24,
-                  onChanged: (v) => setState(() => _usersCount = v.round()),
-                ),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF0F9FF),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFBAE6FD)),
-                  ),
-                  child: Text(
-                    'المناسب لكل جهاز: ${perUserMbps.toStringAsFixed(1)} Mbps ($perUserKbps Kbps) • الاستهلاك: ~$hourlyGb GB/ساعة',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF0369A1)),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _intervalMode,
+                    decoration: const InputDecoration(labelText: 'الفاصل', isDense: true, border: OutlineInputBorder()),
+                    items: const [
+                      DropdownMenuItem(value: '30', child: Text('كل 30 ثانية')),
+                      DropdownMenuItem(value: '60', child: Text('كل دقيقة')),
+                      DropdownMenuItem(value: '300', child: Text('كل 5 دقائق')),
+                      DropdownMenuItem(value: 'random', child: Text('عشوائي')),
+                    ],
+                    onChanged: _scheduleActive ? null : (v) => setState(() => _intervalMode = v ?? '60'),
                   ),
                 ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: widget.onOpenRouterForQos,
-                    icon: const Icon(Icons.tune),
-                    label: const Text('افتح صفحة الراوتر لضبط السرعة الآن'),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownButtonFormField<int>(
+                    initialValue: _targetCount,
+                    decoration: const InputDecoration(labelText: 'العدد', isDense: true, border: OutlineInputBorder()),
+                    items: const [3, 5, 10]
+                        .map((n) => DropdownMenuItem(value: n, child: Text('$n مرات')))
+                        .toList(),
+                    onChanged: _scheduleActive ? null : (v) => setState(() => _targetCount = v ?? 5),
                   ),
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _scheduleActive ? _stopSchedule : _startScheduledMonitor,
+                icon: Icon(_scheduleActive ? Icons.stop : Icons.alarm),
+                label: Text(_scheduleActive ? 'إيقاف الجدولة ($_countdownSec ث)' : 'تشغيل القياس التلقائي'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _scheduleActive ? const Color(0xFFEF4444) : const Color(0xFF10B981),
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        ExpansionTile(
+          title: const Text('حاسبة توزيع السرعة QoS', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+          backgroundColor: Colors.white,
+          collapsedBackgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Color(0xFFE2E8F0))),
+          collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Color(0xFFE2E8F0))),
+          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          children: [
+            Text('سرعة الباقة: ${_totalLineMbps.toInt()} Mbps', style: const TextStyle(fontSize: 12)),
+            Slider(
+              value: _totalLineMbps,
+              min: 5,
+              max: 100,
+              divisions: 19,
+              onChanged: (v) => setState(() => _totalLineMbps = v),
+            ),
+            Text('عدد المستخدمين: $_usersCount', style: const TextStyle(fontSize: 12)),
+            Slider(
+              value: _usersCount.toDouble(),
+              min: 1,
+              max: 20,
+              divisions: 19,
+              onChanged: (v) => setState(() => _usersCount = v.round()),
+            ),
+            Text(
+              'نصيب كل جهاز: ${perUserMbps.toStringAsFixed(1)} Mbps ($perUserKbps kbps)',
+              style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0284C7)),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: widget.onOpenRouterForQos,
+                icon: const Icon(Icons.router, size: 18),
+                label: const Text('فتح صفحة QoS في الراوتر'),
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
 
-  Widget _metricCard(String label, String val, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
-      ),
+  Widget _miniStat(String label, String value, Color color, IconData icon) {
+    return Expanded(
       child: Column(
         children: [
-          Icon(icon, color: color, size: 24),
-          const SizedBox(height: 4),
-          Text(val, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: color)),
-          Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF475569))),
+          Icon(icon, size: 18, color: color),
+          const SizedBox(height: 2),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0F172A))),
+          Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
         ],
       ),
     );
   }
-}
-
-class _SmartVerdict {
-  final String title;
-  final String body;
-  final Color bg;
-  final Color border;
-  final Color text;
-  _SmartVerdict({required this.title, required this.body, required this.bg, required this.border, required this.text});
 }

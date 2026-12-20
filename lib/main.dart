@@ -482,6 +482,11 @@ class _MainShellState extends State<MainShell> {
             tooltip: 'رابط التحديث والباركود',
             onPressed: _showShareAndQrDialog,
           ),
+          IconButton(
+            icon: const Icon(Icons.menu, color: Color(0xFF0F172A)),
+            tooltip: 'أدوات إضافية',
+            onPressed: _showMoreToolsSheet,
+          ),
         ],
       ),
       body: Column(
@@ -504,7 +509,7 @@ class _MainShellState extends State<MainShell> {
                   onUpsertRouter: _upsertRouter,
                   onMarkKnown: _markMacKnown,
                   onOpenBrowser: (ip, {String? autoUser, String? autoPass, bool autoSubmit = false}) {
-                    setState(() => _tabIndex = 2);
+                    setState(() => _tabIndex = 3);
                     _browserCtrl.openIpCallback?.call(
                       ip,
                       autoUser: autoUser,
@@ -517,18 +522,21 @@ class _MainShellState extends State<MainShell> {
                       await _browserCtrl.syncAllCallback!.call();
                     }
                   },
-                  onJumpToDevicesTab: () => setState(() => _tabIndex = 3),
-                  onJumpToControlTab: () => setState(() => _tabIndex = 1),
+                  onJumpToDevicesTab: () => setState(() => _tabIndex = 4),
+                  onJumpToControlTab: () => setState(() => _tabIndex = 2),
                   updateAvailable: _updateAvailable,
                   downloadingUpdate: _downloading,
                   downloadPct: _downloadPct,
                   updateReadyToInstall: _readyApkPath.isNotEmpty,
                   onUpdateTap: _handleUpdateAction,
                 ),
+                SpeedQosTab(
+                  onOpenRouterForQos: () => setState(() => _tabIndex = 3),
+                ),
                 WifiControlTab(
                   snapshot: _liveSnapshot,
                   onRunRouterAction: (action, payload) {
-                    setState(() => _tabIndex = 2);
+                    setState(() => _tabIndex = 3);
                     Future<void>.delayed(const Duration(milliseconds: 350), () {
                       _browserCtrl.runActionCallback?.call(action, payload);
                     });
@@ -542,16 +550,7 @@ class _MainShellState extends State<MainShell> {
                   onJumpToDashboard: () => setState(() => _tabIndex = 0),
                 ),
                 NetworkDevicesTab(
-                  onJumpToRouter: () => setState(() => _tabIndex = 2),
-                ),
-                SpeedQosTab(
-                  onOpenRouterForQos: () => setState(() => _tabIndex = 2),
-                ),
-                OtgSaudiTab(
-                  onOpenIpInBrowser: (ip) {
-                    setState(() => _tabIndex = 2);
-                    _browserCtrl.openIpCallback?.call(ip);
-                  },
+                  onJumpToRouter: () => setState(() => _tabIndex = 3),
                 ),
                 VaultQrTab(
                   routers: _savedRouters,
@@ -560,13 +559,19 @@ class _MainShellState extends State<MainShell> {
                     setState(() => _savedRouters = updated);
                   },
                   onOpenRouter: (r) {
-                    setState(() => _tabIndex = 2);
+                    setState(() => _tabIndex = 3);
                     _browserCtrl.openIpCallback?.call(
                       r.ip,
                       autoUser: r.adminUser,
                       autoPass: r.adminPass,
                       autoSubmit: r.adminPass.isNotEmpty,
                     );
+                  },
+                ),
+                OtgSaudiTab(
+                  onOpenIpInBrowser: (ip) {
+                    setState(() => _tabIndex = 3);
+                    _browserCtrl.openIpCallback?.call(ip);
                   },
                 ),
                 TradersUpgradesTab(
@@ -588,68 +593,97 @@ class _MainShellState extends State<MainShell> {
           ),
         ],
       ),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
-        ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 62,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Row(
-                children: [
-                  _navItem(0, Icons.dashboard_outlined, Icons.dashboard, 'المراقبة', const Color(0xFF0284C7)),
-                  _navItem(1, Icons.tune_outlined, Icons.tune, 'التحكم', const Color(0xFF10B981)),
-                  _navItem(2, Icons.router_outlined, Icons.router, 'الراوتر', const Color(0xFF0284C7)),
-                  _navItem(3, Icons.devices_outlined, Icons.devices, 'المتصلين', const Color(0xFF0284C7)),
-                  _navItem(4, Icons.speed_outlined, Icons.speed, 'السرعة', const Color(0xFF0284C7)),
-                  _navItem(5, Icons.usb_outlined, Icons.usb, 'OTG', const Color(0xFF0284C7)),
-                  _navItem(6, Icons.qr_code_scanner, Icons.qr_code_scanner, 'الخزنة', const Color(0xFF0284C7)),
-                  _navItem(7, Icons.storefront_outlined, Icons.storefront, 'التجار', const Color(0xFFD97706)),
-                ],
-              ),
-            ),
+      bottomNavigationBar: NavigationBar(
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xFFE0F2FE),
+        selectedIndex: _tabIndex < 4 ? _tabIndex : 0,
+        onDestinationSelected: (i) => setState(() => _tabIndex = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home, color: Color(0xFF0284C7)),
+            label: 'الرئيسية',
           ),
-        ),
+          NavigationDestination(
+            icon: Icon(Icons.speed_outlined),
+            selectedIcon: Icon(Icons.speed, color: Color(0xFF0284C7)),
+            label: 'السرعة',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.tune_outlined),
+            selectedIcon: Icon(Icons.tune, color: Color(0xFF10B981)),
+            label: 'التحكم',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.router_outlined),
+            selectedIcon: Icon(Icons.router, color: Color(0xFF0284C7)),
+            label: 'الراوتر',
+          ),
+        ],
       ),
     );
   }
 
-  Widget _navItem(int index, IconData icon, IconData selectedIcon, String label, Color activeColor) {
-    final selected = _tabIndex == index;
-    return InkWell(
-      onTap: () => setState(() => _tabIndex = index),
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        constraints: const BoxConstraints(minWidth: 56),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-        decoration: BoxDecoration(
-          color: selected ? activeColor.withValues(alpha: 0.12) : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              selected ? selectedIcon : icon,
-              color: selected ? activeColor : const Color(0xFF64748B),
-              size: 21,
+  void _showMoreToolsSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Text('أدوات إضافية', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.devices, color: Color(0xFF0284C7)),
+                  title: const Text('فحص المتصلين والحظر', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text('مسح الشبكة، تسمية الأجهزة، وقائمة المحظورين'),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    setState(() => _tabIndex = 4);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.qr_code_scanner, color: Color(0xFF10B981)),
+                  title: const Text('الخزنة وباركود الواي فاي', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text('حفظ بيانات الراوترات ومسح QR'),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    setState(() => _tabIndex = 5);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.usb, color: Color(0xFF6366F1)),
+                  title: const Text('كابل OTG ورواتر السعودية', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text('USB-to-LAN وأوامر AT و APN'),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    setState(() => _tabIndex = 6);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.storefront, color: Color(0xFFD97706)),
+                  title: const Text('وضع التجار وقائمة التطوير', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text('أدوات الفنيين والـ 100 فكرة'),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    setState(() => _tabIndex = 7);
+                  },
+                ),
+              ],
             ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-                color: selected ? activeColor : const Color(0xFF475569),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
