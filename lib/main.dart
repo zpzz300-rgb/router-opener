@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'models/router_models.dart';
 import 'services/native_bridge.dart';
 import 'services/storage_service.dart';
+import 'tabs/mikrotik_tab.dart';
 import 'tabs/network_devices_tab.dart';
 import 'tabs/otg_saudi_tab.dart';
 import 'tabs/router_browser_tab.dart';
@@ -482,10 +483,75 @@ class _MainShellState extends State<MainShell> {
             tooltip: 'رابط التحديث والباركود',
             onPressed: _showShareAndQrDialog,
           ),
-          IconButton(
+          PopupMenuButton<int>(
             icon: const Icon(Icons.menu, color: Color(0xFF0F172A)),
-            tooltip: 'أدوات إضافية',
-            onPressed: _showMoreToolsSheet,
+            tooltip: 'القائمة والأدوات',
+            color: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            onSelected: (i) => setState(() => _tabIndex = i),
+            itemBuilder: (ctx) => const [
+              PopupMenuItem(
+                value: 8,
+                child: Row(
+                  children: [
+                    Icon(Icons.confirmation_number, color: Color(0xFF10B981)),
+                    SizedBox(width: 10),
+                    Text('المايكروتيك وكروت النت', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 9,
+                child: Row(
+                  children: [
+                    Icon(Icons.lightbulb_outline, color: Color(0xFFEF4444)),
+                    SizedBox(width: 10),
+                    Text('50 فكرة للمايكروتيك'),
+                  ],
+                ),
+              ),
+              PopupMenuDivider(),
+              PopupMenuItem(
+                value: 4,
+                child: Row(
+                  children: [
+                    Icon(Icons.devices, color: Color(0xFF0284C7)),
+                    SizedBox(width: 10),
+                    Text('فحص المتصلين والحظر'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 5,
+                child: Row(
+                  children: [
+                    Icon(Icons.qr_code_scanner, color: Color(0xFF10B981)),
+                    SizedBox(width: 10),
+                    Text('الخزنة وباركود الواي فاي'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 6,
+                child: Row(
+                  children: [
+                    Icon(Icons.usb, color: Color(0xFF6366F1)),
+                    SizedBox(width: 10),
+                    Text('كابل OTG ورواتر السعودية'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 7,
+                child: Row(
+                  children: [
+                    Icon(Icons.storefront, color: Color(0xFFD97706)),
+                    SizedBox(width: 10),
+                    Text('وضع التجار و100 فكرة'),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -551,6 +617,7 @@ class _MainShellState extends State<MainShell> {
                 ),
                 NetworkDevicesTab(
                   onJumpToRouter: () => setState(() => _tabIndex = 3),
+                  snapshot: _liveSnapshot,
                 ),
                 VaultQrTab(
                   routers: _savedRouters,
@@ -588,6 +655,20 @@ class _MainShellState extends State<MainShell> {
                   },
                   onShowAppShareQr: _showShareAndQrDialog,
                 ),
+                MikrotikTab(
+                  initialSection: 0,
+                  onOpenWebFig: (ip) {
+                    setState(() => _tabIndex = 3);
+                    _browserCtrl.openIpCallback?.call(ip);
+                  },
+                ),
+                MikrotikTab(
+                  initialSection: 4,
+                  onOpenWebFig: (ip) {
+                    setState(() => _tabIndex = 3);
+                    _browserCtrl.openIpCallback?.call(ip);
+                  },
+                ),
               ],
             ),
           ),
@@ -620,71 +701,6 @@ class _MainShellState extends State<MainShell> {
             label: 'الراوتر',
           ),
         ],
-      ),
-    );
-  }
-
-  void _showMoreToolsSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  child: Text('أدوات إضافية', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.devices, color: Color(0xFF0284C7)),
-                  title: const Text('فحص المتصلين والحظر', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('مسح الشبكة، تسمية الأجهزة، وقائمة المحظورين'),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    setState(() => _tabIndex = 4);
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.qr_code_scanner, color: Color(0xFF10B981)),
-                  title: const Text('الخزنة وباركود الواي فاي', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('حفظ بيانات الراوترات ومسح QR'),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    setState(() => _tabIndex = 5);
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.usb, color: Color(0xFF6366F1)),
-                  title: const Text('كابل OTG ورواتر السعودية', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('USB-to-LAN وأوامر AT و APN'),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    setState(() => _tabIndex = 6);
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.storefront, color: Color(0xFFD97706)),
-                  title: const Text('وضع التجار وقائمة التطوير', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('أدوات الفنيين والـ 100 فكرة'),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    setState(() => _tabIndex = 7);
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

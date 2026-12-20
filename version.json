@@ -1,9 +1,9 @@
 {
-  "versionName": "3.2.0",
-  "versionCode": 5,
-  "apkUrl": "https://github.com/zpzz300-rgb/router-opener/releases/download/v3.2.0/RouterOpener-v3.2.0.apk",
-  "tradersApkUrl": "https://github.com/zpzz300-rgb/router-opener/releases/download/v3.2.0/RouterOpener-Traders-v3.2.0.apk",
+  "versionName": "3.3.0",
+  "versionCode": 6,
+  "apkUrl": "https://github.com/zpzz300-rgb/router-opener/releases/download/v3.3.0/RouterOpener-v3.3.0.apk",
+  "tradersApkUrl": "https://github.com/zpzz300-rgb/router-opener/releases/download/v3.3.0/RouterOpener-Traders-v3.3.0.apk",
   "releaseUrl": "https://github.com/zpzz300-rgb/router-opener/releases/latest",
   "browserUrl": "https://zpzz300-rgb.github.io/router-opener/",
-  "notes": "Build: 5\nإصلاح قياس السرعة ليصبح دقيقاً (4 مسارات تحميل + رفع + بينج حقيقي بدون حساب وقت المصافحة)، وتبسيط الواجهة على الموبايل لـ 4 تبويبات رئيسية واضحة بدون تمرير + قائمة أدوات إضافية نظيفة."
+  "notes": "Build: 6\nإضافة تحكم المايكروتيك الكامل (REST API v7)، مولد كروت استخدام النت بالباركود QR وتصدير .rsc، 50 فكرة للمايكروتيك، قائمة منبثقة احترافية للأدوات، واكتشاف أسماء الأجهزة الحقيقية من الراوتر وقاعدة MAC موسعة."
 }

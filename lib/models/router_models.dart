@@ -113,27 +113,85 @@ class NetworkDevice {
       '50:C7:BF': 'TP-Link',
       'C0:25:E9': 'TP-Link',
       'F8:1A:67': 'TP-Link',
+      'D8:0D:17': 'TP-Link',
+      'B0:BE:76': 'TP-Link',
       '28:6C:07': 'Xiaomi',
       '64:CC:2E': 'Xiaomi',
+      '78:11:DC': 'Xiaomi',
+      '00:9E:C8': 'Xiaomi',
+      '50:64:2B': 'Xiaomi',
       '7C:1D:D9': 'Huawei',
       '00:E0:FC': 'Huawei',
+      '24:69:A5': 'Huawei',
+      '48:46:FB': 'Huawei',
+      'D4:6A:A8': 'Huawei',
       '3C:5A:B4': 'Google',
       'A4:83:E7': 'Apple',
       'F0:18:98': 'Apple',
       'BC:92:6B': 'Apple',
+      '3C:22:FB': 'Apple',
+      '28:CF:E9': 'Apple',
+      'AC:BC:32': 'Apple',
       '34:23:BA': 'Samsung',
       'CC:07:AB': 'Samsung',
       '8C:77:12': 'Samsung',
+      'A0:D0:5B': 'Samsung',
+      '00:16:6C': 'Samsung',
+      '14:49:E0': 'Samsung',
+      '5C:F6:DC': 'Samsung',
+      'D0:22:BE': 'Samsung',
+      'E4:12:1D': 'Samsung',
       '00:1E:58': 'D-Link',
       'C8:3A:35': 'Tenda',
       'E8:9F:80': 'ZTE',
       'B0:AC:D2': 'ZTE / WE',
+      '28:77:77': 'ZTE / WE',
+      '54:22:F8': 'ZTE / WE',
+      'CC:5E:F8': 'TP-Link / Realtek',
+      '00:E0:4C': 'Realtek PC',
+      '00:1B:21': 'Intel PC',
+      '34:13:E8': 'Intel Wi-Fi',
+      'AC:7B:A1': 'Intel Wi-Fi',
+      '6C:40:08': 'Apple Mac',
+      '18:FE:34': 'ESP Smart Device',
+      '24:0A:C4': 'ESP Smart Device',
+      '48:D6:D5': 'Google Home',
+      '00:0C:42': 'MikroTik',
+      '4C:5E:0C': 'MikroTik',
+      '64:D1:54': 'MikroTik',
+      'B8:69:F4': 'MikroTik',
+      'CC:2D:E0': 'MikroTik',
+      'D4:CA:6D': 'MikroTik',
+      'E4:8D:8C': 'MikroTik',
+      '00:17:88': 'Philips Hue',
+      '10:08:B1': 'LG Smart TV',
+      'A8:23:FE': 'LG Smart TV',
+      '64:BC:0C': 'LG Phone',
+      '00:1D:0F': 'TP-Link',
+      'FC:EC:DA': 'Ubiquiti',
+      '78:8A:20': 'Ubiquiti',
+      '80:2A:A8': 'Ubiquiti',
+      'A4:50:46': 'Xiaomi',
+      '98:FA:9B': 'Lenovo',
+      '3C:77:E6': 'HP PC',
+      'D4:BE:D9': 'Dell PC',
+      '1C:AF:F7': 'D-Link',
+      '00:26:5A': 'D-Link',
+      '2C:54:91': 'Oppo / Realme',
+      '94:65:2D': 'OnePlus',
+      '28:39:26': 'Vivo',
+      '04:52:F3': 'Bose',
+      '00:04:4B': 'Nvidia Shield',
     };
     if (m.length >= 8) {
       final p = m.substring(0, 8);
       if (prefixes.containsKey(p)) return prefixes[p]!;
     }
-    return hostname.isNotEmpty ? hostname : 'جهاز متصل';
+    if (hostname.isNotEmpty) return hostname;
+    if (RouterClientInfo.isMacLocallyAdministered(m)) {
+      return 'موبايل/تابلت (MAC خاص)';
+    }
+    return 'جهاز متصل';
   }
 }
 
@@ -672,3 +730,154 @@ const List<UpgradeIdea> kSecondFiftySuggestions = [
 ];
 
 List<UpgradeIdea> get kAllHundredUpgrades => [...kFiftyUpgrades, ...kSecondFiftySuggestions];
+
+class MikrotikConfig {
+  final String host;
+  final int port;
+  final bool useHttps;
+  final String username;
+  final String password;
+  final String hotspotServer;
+  final String networkName;
+
+  const MikrotikConfig({
+    this.host = '192.168.88.1',
+    this.port = 80,
+    this.useHttps = false,
+    this.username = 'admin',
+    this.password = '',
+    this.hotspotServer = 'all',
+    this.networkName = 'شبكة المايكروتيك',
+  });
+
+  String get baseUrl => '${useHttps ? 'https' : 'http'}://$host:$port';
+
+  Map<String, dynamic> toJson() => {
+        'host': host,
+        'port': port,
+        'useHttps': useHttps,
+        'username': username,
+        'password': password,
+        'hotspotServer': hotspotServer,
+        'networkName': networkName,
+      };
+
+  factory MikrotikConfig.fromJson(Map<String, dynamic> j) => MikrotikConfig(
+        host: j['host']?.toString() ?? '192.168.88.1',
+        port: (j['port'] as num?)?.toInt() ?? 80,
+        useHttps: j['useHttps'] == true,
+        username: j['username']?.toString() ?? 'admin',
+        password: j['password']?.toString() ?? '',
+        hotspotServer: j['hotspotServer']?.toString() ?? 'all',
+        networkName: j['networkName']?.toString() ?? 'شبكة المايكروتيك',
+      );
+}
+
+class MikrotikVoucher {
+  final String code;
+  final String password;
+  final String profile;
+  final String rateLimit;
+  final String timeLimit;
+  final String dataLimit;
+  final double price;
+  final String createdAt;
+  final String batchName;
+
+  const MikrotikVoucher({
+    required this.code,
+    this.password = '',
+    required this.profile,
+    required this.rateLimit,
+    required this.timeLimit,
+    required this.dataLimit,
+    this.price = 0,
+    this.createdAt = '',
+    this.batchName = '',
+  });
+
+  String toRscLine() {
+    final pPart = password.isNotEmpty ? ' password="$password"' : ' password=""';
+    final lTime = timeLimit.isNotEmpty && timeLimit != 'غير محدود' ? ' limit-uptime="$timeLimit"' : '';
+    final lBytes = dataLimit.isNotEmpty && dataLimit != 'غير محدود' ? ' limit-bytes-total=$dataLimit' : '';
+    final comment = batchName.isNotEmpty ? ' comment="$batchName | ${price.toStringAsFixed(0)}EGP"' : '';
+    return '/ip hotspot user add name="$code"$pPart profile="$profile"$lTime$lBytes$comment';
+  }
+
+  Map<String, dynamic> toJson() => {
+        'code': code,
+        'password': password,
+        'profile': profile,
+        'rateLimit': rateLimit,
+        'timeLimit': timeLimit,
+        'dataLimit': dataLimit,
+        'price': price,
+        'createdAt': createdAt,
+        'batchName': batchName,
+      };
+
+  factory MikrotikVoucher.fromJson(Map<String, dynamic> j) => MikrotikVoucher(
+        code: j['code']?.toString() ?? '',
+        password: j['password']?.toString() ?? '',
+        profile: j['profile']?.toString() ?? 'default',
+        rateLimit: j['rateLimit']?.toString() ?? '',
+        timeLimit: j['timeLimit']?.toString() ?? 'غير محدود',
+        dataLimit: j['dataLimit']?.toString() ?? 'غير محدود',
+        price: (j['price'] as num?)?.toDouble() ?? 0,
+        createdAt: j['createdAt']?.toString() ?? '',
+        batchName: j['batchName']?.toString() ?? '',
+      );
+}
+
+const List<UpgradeIdea> kMikrotikFiftyIdeas = [
+  UpgradeIdea(number: 1, title: 'الاتصال المباشر بـ RouterOS REST API', category: 'الاتصال', description: 'ربط مباشر وسريع مع أجهزة MikroTik الحديثة (v7+) عبر HTTP/HTTPS.', implemented: true),
+  UpgradeIdea(number: 2, title: 'مراقبة CPU وRAM وUptime وإصدار RouterOS', category: 'المراقبة', description: 'عرض حالة السيرفر بالكامل وموديل البوردة لحظياً.', implemented: true),
+  UpgradeIdea(number: 3, title: 'توليد دفعات كروت Hotspot حتى 100 كارت', category: 'الكروت', description: 'إنشاء كروت أرقام أو حروف وأرقام ببادئة مخصصة في ثوانٍ.', implemented: true),
+  UpgradeIdea(number: 4, title: 'حساب سعر الكارت وإجمالي مبيعات الدفعة', category: 'الكروت', description: 'متابعة أرباح كل دفعة كروت مباشرة داخل التطبيق.', implemented: true),
+  UpgradeIdea(number: 5, title: 'تصدير سكربت .rsc جاهز للـ Terminal', category: 'الكروت', description: 'نسخ أوامر /ip hotspot user add ولصقها مباشرة في WinBox.', implemented: true),
+  UpgradeIdea(number: 6, title: 'إضافة الكروت مباشرة إلى MikroTik عبر API', category: 'الكروت', description: 'رفع الدفعة كاملة أوتوماتيكياً للسيرفر بضغطة واحدة.', implemented: true),
+  UpgradeIdea(number: 7, title: 'كروت بباركود QR للدخول الفوري', category: 'الكروت', description: 'طباعة أو مشاركة QR للعميل لتسهيل الاستخدام.', implemented: true),
+  UpgradeIdea(number: 8, title: 'مراقبة المتصلين النشطين في Hotspot', category: 'المراقبة', description: 'عرض الاسم والـ IP والـ MAC ومدة الاتصال واستهلاك كل عميل.', implemented: true),
+  UpgradeIdea(number: 9, title: 'طرد/فصل أي مستخدم بضغطة واحدة', category: 'التحكم', description: 'إنهاء جلسة أي عميل من قائمة Active فوراً.', implemented: true),
+  UpgradeIdea(number: 10, title: 'عرض DHCP Leases بأسماء الأجهزة الحقيقية', category: 'المراقبة', description: 'سحب host-name الحقيقي لكل جهاز متصل على الشبكة.', implemented: true),
+  UpgradeIdea(number: 11, title: 'أوامر Simple Queue جاهزة لتحديد السرعة', category: 'السرعات', description: 'توليد ونسخ أوامر تحديد سرعة الرفع والتحميل لكل عميل.', implemented: true),
+  UpgradeIdea(number: 12, title: 'حفظ سجل دفعات الكروت محلياً', category: 'الكروت', description: 'الرجوع لأي دفعة كروت سابقة وطباعتها أو مشاركتها.', implemented: true),
+  UpgradeIdea(number: 13, title: 'قوالب جاهزة للباقات (ساعة/يوم/أسبوع/شهر)', category: 'الكروت', description: 'ضبط المدة والحجم والسعر والسرعة بضغطة واحدة.', implemented: true),
+  UpgradeIdea(number: 14, title: 'مشاركة كارت واحد أو الدفعة عبر واتساب', category: 'الكروت', description: 'تجهيز رسالة منظمة للعملاء أو الموزعين.', implemented: true),
+  UpgradeIdea(number: 15, title: 'اختصارات أوامر WinBox/Terminal المهمة', category: 'التحكم', description: 'أوامر فحص، إعادة تشغيل، ونسخ احتياطي جاهزة للنسخ.', implemented: true),
+  UpgradeIdea(number: 16, title: 'ربط بروتوكول MikroTik API القديم (8728)', category: 'الاتصال', description: 'دعم راوترات RouterOS v6 التي لا تحتوي REST API.', implemented: false),
+  UpgradeIdea(number: 17, title: 'طباعة الكروت على طابعة Xprinter الحرارية', category: 'الطباعة', description: 'طباعة رول كروت مباشر عبر Bluetooth/USB من الموبايل.', implemented: false),
+  UpgradeIdea(number: 18, title: 'تصميم كروت PDF احترافية بشعار الشبكة', category: 'الطباعة', description: 'ورقة A4 تحتوي 20–40 كارت جاهزة للقص والتوزيع.', implemented: false),
+  UpgradeIdea(number: 19, title: 'تحديد سعر خاص للموزعين وحساب العمولة', category: 'المبيعات', description: 'إدارة حسابات الموزعين والمديونيات الشهرية.', implemented: false),
+  UpgradeIdea(number: 20, title: 'تقرير مبيعات يومي وأسبوعي وشهري', category: 'المبيعات', description: 'رسوم بيانية لأكثر الباقات مبيعاً وأعلى الأيام دخلاً.', implemented: false),
+  UpgradeIdea(number: 21, title: 'حذف الكروت المنتهية تلقائياً بضغطة', category: 'الكروت', description: 'تنظيف السيرفر من المستخدمين المنتهية صلاحيتهم.', implemented: false),
+  UpgradeIdea(number: 22, title: 'تجديد باقة عميل PPPoE بنقرة واحدة', category: 'PPPoE', description: 'إعادة تفعيل الحساب وتمديد الصلاحية شهرياً.', implemented: false),
+  UpgradeIdea(number: 23, title: 'فصل وتعليق اشتراك عميل PPPoE مؤقتاً', category: 'PPPoE', description: 'تحويله لبروفايل منتهي مع رسالة تذكير بالسداد.', implemented: false),
+  UpgradeIdea(number: 24, title: 'تغيير سرعة عميل معين أثناء الاستخدام', category: 'السرعات', description: 'تعديل Simple Queue مباشرة من شاشة المتصلين.', implemented: false),
+  UpgradeIdea(number: 25, title: 'نظام سرعات ذكية (Burst Speed)', category: 'السرعات', description: 'رفع السرعة أول ثوانٍ للتصفح ثم تثبيتها للتحميل.', implemented: false),
+  UpgradeIdea(number: 26, title: 'جدولة سرعات الليل والنهار (Night Boost)', category: 'السرعات', description: 'مضاعفة السرعة للعملاء تلقائياً بعد منتصف الليل.', implemented: false),
+  UpgradeIdea(number: 27, title: 'مراقبة سحب كل خط WAN بالرسم البياني', category: 'المراقبة', description: 'متابعة Traffic Live على جميع البورتات لحظياً.', implemented: false),
+  UpgradeIdea(number: 28, title: 'تنبيه فوري عند فصل خط إنترنت WAN', category: 'المراقبة', description: 'إشعار على الموبايل فوراً لو انقطع أحد خطوط الدمج.', implemented: false),
+  UpgradeIdea(number: 29, title: 'إدارة دمج الخطوط PCC ومراقبة الفيل أوفر', category: 'الدمج', description: 'معرفة أي خط واقع أو ضعيف في سيرفر الدمج.', implemented: false),
+  UpgradeIdea(number: 30, title: 'مراقبة درجة حرارة وفولت المايكروتيك', category: 'المراقبة', description: 'تحذير مبكر لو ارتفعت حرارة السيرفر في الصيف.', implemented: false),
+  UpgradeIdea(number: 31, title: 'مراقبة قائمة Host وربط IP بالـ MAC', category: 'الأمان', description: 'تفعيل IP Binding (Bypassed / Blocked) بضغطة.', implemented: false),
+  UpgradeIdea(number: 32, title: 'منع مشاركة الإنترنت من عميل لآخر (TTL=1)', category: 'الأمان', description: 'قواعد جاهزة لمنع عمل هوت سبوت فرعي من كارت واحد.', implemented: false),
+  UpgradeIdea(number: 33, title: 'حظر المواقع والتطبيقات (Facebook/TikTok/PUBG)', category: 'التحكم', description: 'قواعد Firewall Address List مخصصة لكل باقة.', implemented: false),
+  UpgradeIdea(number: 34, title: 'حظر برامج NetCut و ARP Spoofing', category: 'الأمان', description: 'تفعيل حماية ARP و Port Security على البريدج.', implemented: false),
+  UpgradeIdea(number: 35, title: 'تخصيص صفحة دخول الهوت سبوت من الموبايل', category: 'الهوت سبوت', description: 'تعديل اسم الشبكة ورقم الدعم والألوان بسهولة.', implemented: false),
+  UpgradeIdea(number: 36, title: 'ميزة الكارت المجاني التجريبي (Trial)', category: 'الهوت سبوت', description: 'السماح بتجربة 5 دقائق للعملاء الجدد تلقائياً.', implemented: false),
+  UpgradeIdea(number: 37, title: 'التحكم في أقصى عدد أجهزة لنفس الكارت', category: 'الكروت', description: 'ضبط Shared Users (جهاز واحد أو جهازين).', implemented: false),
+  UpgradeIdea(number: 38, title: 'إدارة أكثر من سيرفر مايكروتيك في نفس التطبيق', category: 'الإدارة', description: 'التبديل السريع بين الفروع أو نقاط التوزيع.', implemented: false),
+  UpgradeIdea(number: 39, title: 'النسخ الاحتياطي التلقائي backup + rsc يومياً', category: 'الإدارة', description: 'سحب وحفظ نسخة إعدادات السيرفر على الموبايل.', implemented: false),
+  UpgradeIdea(number: 40, title: 'فاحص ping و traceroute من جوه السيرفر', category: 'التشخيص', description: 'اختبار أي موقع أو IP مباشرة من واجهة RouterOS.', implemented: false),
+  UpgradeIdea(number: 41, title: 'سجل الأخطاء و Log Live ملون ومفلتر', category: 'التشخيص', description: 'عرض محاولات الدخول الخاطئة وفصل الخطوط.', implemented: false),
+  UpgradeIdea(number: 42, title: 'حماية السيرفر وتغيير بورتات SSH/WinBox', category: 'الأمان', description: 'تأمين RouterOS وغلق الخدمات غير المستخدمة.', implemented: false),
+  UpgradeIdea(number: 43, title: 'مراقبة نقاط التوزيع AP المتصلة بالسيرفر', category: 'الشبكة', description: 'التأكد إن كل أكسس بوينت شغال via Netwatch.', implemented: false),
+  UpgradeIdea(number: 44, title: 'إرسال رسالة تنبيه للعملاء عند انتهاء الباقة', category: 'المبيعات', description: 'تكامل واتساب سريع مع رقم العميل المسجل.', implemented: false),
+  UpgradeIdea(number: 45, title: 'ربط كاميرات المراقبة عبر Bypassed IP', category: 'الأمان', description: 'استثناء الكاميرات والرسيفرات من صفحة الدخول.', implemented: false),
+  UpgradeIdea(number: 46, title: 'دعم User Manager v7 المتكامل', category: 'الكروت', description: 'إدارة الباقات والمدفوعات للعملاء الدائمين.', implemented: false),
+  UpgradeIdea(number: 47, title: 'تصدير بيانات الكروت إلى Excel / CSV', category: 'المبيعات', description: 'مشاركة الدفعة مع المحاسب أو الموزعين بسهولة.', implemented: false),
+  UpgradeIdea(number: 48, title: 'جدول إعادة تشغيل أوتوماتيكي أسبوعي للسيرفر', category: 'الأتمتة', description: 'الحفاظ على أداء الرام وتحديث الجلسات العالقة.', implemented: false),
+  UpgradeIdea(number: 49, title: 'صلاحيات متعددة (مدير / موزع / فني)', category: 'الإدارة', description: 'كل موزع يرى دفعاته فقط بدون الوصول للإعدادات.', implemented: false),
+  UpgradeIdea(number: 50, title: 'ربط بعيد آمن عبر WireGuard / ZeroTier', category: 'الاتصال', description: 'التحكم في المايكروتيك وكروتك من خارج الشبكة.', implemented: false),
+];

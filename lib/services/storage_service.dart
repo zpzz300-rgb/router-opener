@@ -14,6 +14,8 @@ class StorageService {
   static const _whitelistEnabledKey = 'whitelist_enabled_v1';
   static const _lockNetworkKey = 'lock_network_v1';
   static const _deviceSpeedLimitsKey = 'device_speed_limits_v1';
+  static const _mikrotikConfigKey = 'mikrotik_config_v1';
+  static const _mikrotikVouchersKey = 'mikrotik_vouchers_v1';
 
   static Future<List<SavedRouter>> loadRouters() async {
     final prefs = await SharedPreferences.getInstance();
@@ -233,5 +235,38 @@ class StorageService {
   static Future<void> saveDeviceSpeedLimits(Map<String, double> map) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_deviceSpeedLimitsKey, jsonEncode(map));
+  }
+
+  static Future<MikrotikConfig> loadMikrotikConfig() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_mikrotikConfigKey);
+    if (raw == null || raw.isEmpty) return const MikrotikConfig();
+    try {
+      return MikrotikConfig.fromJson(Map<String, dynamic>.from(jsonDecode(raw) as Map));
+    } catch (_) {
+      return const MikrotikConfig();
+    }
+  }
+
+  static Future<void> saveMikrotikConfig(MikrotikConfig cfg) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_mikrotikConfigKey, jsonEncode(cfg.toJson()));
+  }
+
+  static Future<List<MikrotikVoucher>> loadMikrotikVouchers() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_mikrotikVouchersKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final list = jsonDecode(raw) as List;
+      return list.map((e) => MikrotikVoucher.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> saveMikrotikVouchers(List<MikrotikVoucher> vouchers) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_mikrotikVouchersKey, jsonEncode(vouchers.map((v) => v.toJson()).toList()));
   }
 }

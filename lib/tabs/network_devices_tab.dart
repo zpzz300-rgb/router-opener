@@ -6,7 +6,8 @@ import '../services/storage_service.dart';
 
 class NetworkDevicesTab extends StatefulWidget {
   final VoidCallback onJumpToRouter;
-  const NetworkDevicesTab({super.key, required this.onJumpToRouter});
+  final RouterLiveSnapshot? snapshot;
+  const NetworkDevicesTab({super.key, required this.onJumpToRouter, this.snapshot});
 
   @override
   State<NetworkDevicesTab> createState() => _NetworkDevicesTabState();
@@ -44,11 +45,64 @@ class _NetworkDevicesTabState extends State<NetworkDevicesTab> {
     setState(() => _scanning = true);
     try {
       final wifi = await NativeBridge.getWifiInfo();
-      final list = await NativeBridge.scanDevices(wifi.gateway, wifi.selfIp, _nicknames);
+      final scanned = await NativeBridge.scanDevices(wifi.gateway, wifi.selfIp, _nicknames);
+      final routerClients = widget.snapshot?.clients ?? const <RouterClientInfo>[];
+
+      // Enrich scanned devices with real names & MACs from the router's own table
+      final merged = <NetworkDevice>[];
+      final seenIps = <String>{};
+      final seenMacs = <String>{};
+
+      for (final d in scanned) {
+        RouterClientInfo? match;
+        for (final rc in routerClients) {
+          if (rc.ipv4.isNotEmpty && rc.ipv4 == d.ip) {
+            match = rc;
+            break;
+          }
+          if (rc.mac.isNotEmpty && d.mac.isNotEmpty && rc.mac.toUpperCase() == d.mac.toUpperCase()) {
+            match = rc;
+            break;
+          }
+        }
+        final mac = d.mac.isNotEmpty ? d.mac : (match?.mac ?? '');
+        final realName = (match != null && match.name.isNotEmpty && match.name != 'جهاز متصل')
+            ? match.name
+            : d.hostname;
+        final custom = _nicknames[mac] ?? _nicknames[d.ip] ?? d.customName;
+        merged.add(NetworkDevice(
+          ip: d.ip,
+          mac: mac,
+          hostname: realName,
+          latencyMs: d.latencyMs,
+          isGateway: d.isGateway,
+          isSelf: d.isSelf,
+          customName: custom,
+        ));
+        seenIps.add(d.ip);
+        if (mac.isNotEmpty) seenMacs.add(mac.toUpperCase());
+      }
+
+      // Add any real router clients missed by ping sweep
+      for (final rc in routerClients) {
+        if (seenIps.contains(rc.ipv4) || (rc.mac.isNotEmpty && seenMacs.contains(rc.mac.toUpperCase()))) {
+          continue;
+        }
+        merged.add(NetworkDevice(
+          ip: rc.ipv4,
+          mac: rc.mac,
+          hostname: rc.name,
+          latencyMs: 1,
+          isGateway: rc.ipv4 == wifi.gateway,
+          isSelf: rc.ipv4 == wifi.selfIp,
+          customName: _nicknames[rc.mac] ?? _nicknames[rc.ipv4] ?? '',
+        ));
+      }
+
       if (mounted) {
         setState(() {
           _wifi = wifi;
-          _devices = list;
+          _devices = merged;
         });
       }
     } finally {
